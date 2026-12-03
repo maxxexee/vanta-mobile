@@ -2042,13 +2042,6 @@
  }
  window.dispatchEvent(new Event('vanta-names-ready'));
  try {
- window.vantaSealed = await import('./core/sealedStore.js');
- } catch (err) {
- window.vantaSealedError = err;
- console.error('[vanta] the sealed store module did not load:', err);
- }
- window.dispatchEvent(new Event('vanta-sealed-ready'));
- try {
  const { loadHistory, saveHistory, clearHistory } = await import('./core/localHistory.js')
  const rows = loadHistory()
  window.vantaHistory = {
