@@ -120,6 +120,7 @@ const COLUMNS = [
     title: 'Developers',
     links: [
       { label: 'Source code', href: GITHUB_URL, external: true },
+      { label: 'Changelog', href: `${GITHUB_URL}/commits/main`, external: true },
       { label: 'zolana SDK', href: 'https://github.com/helius-labs/zolana', external: true },
       { label: 'Solana Explorer', href: 'https://explorer.solana.com', external: true },
     ],
