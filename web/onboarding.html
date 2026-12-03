@@ -592,7 +592,10 @@
           </div>
         </div>
 
-        <button type="button" onclick="submitImportWallet()"
+        <p id="importReplaceNote"
+          class="hidden mt-3 px-1 text-[12px] leading-relaxed text-[var(--ink-2)]"></p>
+
+        <button type="button" id="importRestoreBtn" onclick="submitImportWallet()"
           class="mt-4 w-full h-[54px] rounded-full vanta-violet-cta text-[15px] font-semibold tracking-[-0.01em] tap-scale cursor-pointer">
           Restore Wallet
         </button>
@@ -642,6 +645,7 @@
         handleRaw: 'vaultprime',
         handleStatus: 'checking', // 'idle' | 'checking' | 'available' | 'taken' | 'invalid'
         address: '', // the device key, filled once one exists
+        replaceAddress: '', // key the second tap is confirming, '' until then
         isCompleting: false,
         pointerX: 0,
         pointerY: 0,
@@ -1422,12 +1426,27 @@
       // -------------------------------------------------------------------
       // 6. IMPORT WALLET DRAWER & CLIPBOARD UTILITIES
       // -------------------------------------------------------------------
+      // The replace warning belongs to the drawer, not the page: closing it
+      // must not leave a half-confirmed import waiting for the next paste.
+      function resetImportConfirm() {
+        state.replaceAddress = '';
+        const btn = document.getElementById('importRestoreBtn');
+        if (btn) btn.textContent = 'Restore Wallet';
+        const note = document.getElementById('importReplaceNote');
+        if (note) {
+          note.textContent = '';
+          note.classList.add('hidden');
+        }
+      }
+
       window.openImportSheet = function () {
+        resetImportConfirm();
         document.getElementById('importBackdrop').classList.add('open');
       };
 
       window.closeImportSheet = function (e) {
         if (e && e.target !== document.getElementById('importBackdrop')) return;
+        resetImportConfirm();
         document.getElementById('importBackdrop').classList.remove('open');
       };
 
@@ -1444,7 +1463,26 @@
         let wallet = null;
         let owner = '';
         try {
-          const { importPrivateKey, ensureShieldedIdentity } = await identity();
+          const { importPrivateKey, addressFromPrivateKey, ensureShieldedIdentity, currentWallet } =
+            await identity();
+
+          // Replacing the wallet already on this device is a decision, not a
+          // side effect of pasting a key: name the wallet, and let the second
+          // tap be the confirmation.
+          const existing = currentWallet();
+          if (existing?.publicKey) {
+            const incoming = addressFromPrivateKey(val);
+            if (incoming !== existing.publicKey && state.replaceAddress !== incoming) {
+              state.replaceAddress = incoming;
+              const chip = (address) => `${address.slice(0, 4)}…${address.slice(-4)}`;
+              const note = document.getElementById('importReplaceNote');
+              note.textContent = `This device already holds ${chip(existing.publicKey)}. Restoring replaces it, and this build cannot switch back. Tap again only if that wallet's key is saved somewhere.`;
+              note.classList.remove('hidden');
+              document.getElementById('importRestoreBtn').textContent = `Replace ${chip(existing.publicKey)}`;
+              return;
+            }
+          }
+
           wallet = importPrivateKey(val);
           setOnboardingAddress(wallet.publicKey);
           owner = ensureShieldedIdentity(wallet)?.publicKey || '';
