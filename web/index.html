@@ -3,6 +3,27 @@
 <head>
  <meta charset="UTF-8" />
  <script>
+ // crypto-browserify, pulled in by the `crypto` alias in vite.config.js, reads
+ // process.browser and process.version while its chunk evaluates. Browsers have
+ // no `process`, so that chunk throws before any app code runs and every import
+ // that reaches it fails: the shielded identity is never derived, which leaves
+ // name claims and history proofs unable to sign. Define the minimum it reads.
+ if (typeof globalThis.process === 'undefined') {
+ globalThis.process = {
+ browser: true,
+ version: '',
+ versions: {},
+ env: {},
+ stdout: { write: function () {} },
+ stderr: { write: function () {} },
+ nextTick: function (fn) {
+ var args = Array.prototype.slice.call(arguments, 1);
+ queueMicrotask(function () { fn.apply(null, args); });
+ },
+ };
+ }
+ </script>
+ <script>
  // Restored before first paint so a dark-by-default app never flashes light.
  // Missing storage means dark: that is the shipped default.
  (function () {

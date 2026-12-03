@@ -5,6 +5,28 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>Vanta — Private by Default</title>
 
+  <script>
+    // crypto-browserify, pulled in by the `crypto` alias in vite.config.js, reads
+    // process.browser and process.version while its chunk evaluates. Browsers
+    // have no `process`, so that chunk throws before any app code runs and every
+    // import that reaches it fails: the shielded identity is never derived, so
+    // the onboarding claim cannot sign. Define the minimum it reads.
+    if (typeof globalThis.process === 'undefined') {
+      globalThis.process = {
+        browser: true,
+        version: '',
+        versions: {},
+        env: {},
+        stdout: { write: function () {} },
+        stderr: { write: function () {} },
+        nextTick: function (fn) {
+          var args = Array.prototype.slice.call(arguments, 1);
+          queueMicrotask(function () { fn.apply(null, args); });
+        },
+      };
+    }
+  </script>
+
   <!-- Fonts: Plus Jakarta Sans & Inter -->
   <!-- Compiled from web/app.css. No CDN: the APK loads this from the package. -->
   <link rel="stylesheet" href="./app.css" />
