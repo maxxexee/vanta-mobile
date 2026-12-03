@@ -1581,8 +1581,20 @@
             return;
           }
           const details = backup.describeBackup(opened.payload);
-          stagedBackup = opened.payload;
           const chip = (address) => `${address.slice(0, 4)}…${address.slice(-4)}`;
+
+          // A restore must not be quieter than an import. Onboarding can be
+          // reached with a wallet already here (created, then closed before a
+          // handle was claimed), and this tap would replace it.
+          const existing = (await identity()).currentWallet()?.publicKey || '';
+          if (!details.wallet && existing) {
+            result.textContent =
+              'This backup has no wallet key. Reconnect the wallet it came from first, then restore.';
+            return;
+          }
+          const replaced = details.wallet && existing && details.wallet !== existing ? existing : '';
+
+          stagedBackup = opened.payload;
           const parts = [];
           if (details.wallet) parts.push(`wallet ${chip(details.wallet)}`);
           if (details.hasNotes) parts.push('private notes');
@@ -1590,11 +1602,15 @@
           result.innerHTML = '';
           const summary = document.createElement('p');
           summary.className = 'text-[11.5px] leading-relaxed text-[var(--ink-2)]';
-          summary.textContent = `This backup holds ${parts.join(', ') || 'no wallet data'}. Restoring replaces what this device holds now.`;
+          summary.textContent =
+            `This backup holds ${parts.join(', ') || 'no wallet data'}.` +
+            (replaced
+              ? ` This device holds ${chip(replaced)}, which would be replaced.`
+              : ' Restoring replaces what this device holds now.');
           const confirm = document.createElement('button');
           confirm.type = 'button';
           confirm.className = 'mt-2 h-[44px] w-full rounded-full vanta-violet-cta text-[12.5px] font-semibold tap-scale';
-          confirm.textContent = 'Restore and replace';
+          confirm.textContent = replaced ? `Replace ${chip(replaced)}` : 'Restore and replace';
           confirm.onclick = window.applyBackupRestore;
           result.append(summary, confirm);
         } catch (err) {
