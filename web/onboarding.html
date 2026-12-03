@@ -599,6 +599,19 @@
           class="mt-4 w-full h-[54px] rounded-full vanta-violet-cta text-[15px] font-semibold tracking-[-0.01em] tap-scale cursor-pointer">
           Restore Wallet
         </button>
+
+        <div class="mt-5 pt-4 border-t border-[var(--hairline)]">
+          <p class="text-[11.5px] font-medium text-[var(--ink-2)]">Or restore a Vanta backup</p>
+          <textarea id="restoreText" rows="3" placeholder="Paste the backup text"
+            class="mt-2 w-full rounded-[18px] bg-[var(--surface-2)] border border-[var(--hairline)] p-3 text-[11px] font-mono text-[var(--ink-1)] placeholder-[#52525b] outline-none resize-none"></textarea>
+          <input id="restorePassphrase" type="password" autocomplete="current-password" placeholder="Its passphrase"
+            class="mt-2 w-full rounded-[18px] bg-[var(--surface-2)] border border-[var(--hairline)] p-3 text-[13px] text-[var(--ink-1)] placeholder-[#52525b] outline-none" />
+          <button type="button" onclick="stageBackupRestore()"
+            class="mt-2 w-full h-[44px] rounded-full border border-[var(--hairline)] bg-[var(--card)] text-[13px] font-semibold text-[var(--ink-1)] tap-scale cursor-pointer">
+            Open backup
+          </button>
+          <div id="restoreResult" class="mt-2 hidden"></div>
+        </div>
       </div>
     </div>
 
@@ -629,6 +642,15 @@
       console.error('[vanta] the handle registry module did not load:', err);
     }
     window.dispatchEvent(new Event('vanta-names-ready'));
+    // A backup is the only other way in, so this module has to load even when
+    // the registry is down.
+    try {
+      window.vantaBackup = await import('./core/backup.js');
+    } catch (err) {
+      window.vantaBackupError = err;
+      console.error('[vanta] the backup module did not load:', err);
+    }
+    window.dispatchEvent(new Event('vanta-backup-ready'));
   </script>
   <script>
     (function () {
@@ -1439,14 +1461,23 @@
         }
       }
 
+      let stagedBackup = null;
+
       window.openImportSheet = function () {
         resetImportConfirm();
+        stagedBackup = null;
+        const restored = document.getElementById('restoreResult');
+        if (restored) {
+          restored.textContent = '';
+          restored.classList.add('hidden');
+        }
         document.getElementById('importBackdrop').classList.add('open');
       };
 
       window.closeImportSheet = function (e) {
         if (e && e.target !== document.getElementById('importBackdrop')) return;
         resetImportConfirm();
+        stagedBackup = null;
         document.getElementById('importBackdrop').classList.remove('open');
       };
 
@@ -1517,6 +1548,76 @@
         // has to be checked against the registry again instead of assumed.
         goToStep(2);
         onHandleInputChange(state.handleRaw);
+      };
+
+      // -------------------------------------------------------------------
+      // 7. RESTORE A BACKUP (the only other way back in)
+      // -------------------------------------------------------------------
+      function backupModule() {
+        if (window.vantaBackup) return Promise.resolve(window.vantaBackup);
+        if (window.vantaBackupError) return Promise.reject(window.vantaBackupError);
+        return new Promise((resolve, reject) => {
+          window.addEventListener('vanta-backup-ready', () => {
+            if (window.vantaBackup) resolve(window.vantaBackup);
+            else reject(window.vantaBackupError || new Error('The backup module did not load'));
+          }, { once: true });
+        });
+      }
+
+      // Open decrypts without writing anything, so the first tap can say what
+      // would be replaced; only the second tap writes.
+      window.stageBackupRestore = async function () {
+        const result = document.getElementById('restoreResult');
+        const text = (document.getElementById('restoreText')?.value || '').trim();
+        const passphrase = document.getElementById('restorePassphrase')?.value || '';
+        result.classList.remove('hidden');
+        result.textContent = 'Opening…';
+        stagedBackup = null;
+        try {
+          const backup = await backupModule();
+          const opened = await backup.openBackup(text, passphrase);
+          if (!opened.ok) {
+            result.textContent = opened.error;
+            return;
+          }
+          const details = backup.describeBackup(opened.payload);
+          stagedBackup = opened.payload;
+          const chip = (address) => `${address.slice(0, 4)}…${address.slice(-4)}`;
+          const parts = [];
+          if (details.wallet) parts.push(`wallet ${chip(details.wallet)}`);
+          if (details.hasNotes) parts.push('private notes');
+          if (details.hasHistory) parts.push('send history');
+          result.innerHTML = '';
+          const summary = document.createElement('p');
+          summary.className = 'text-[11.5px] leading-relaxed text-[var(--ink-2)]';
+          summary.textContent = `This backup holds ${parts.join(', ') || 'no wallet data'}. Restoring replaces what this device holds now.`;
+          const confirm = document.createElement('button');
+          confirm.type = 'button';
+          confirm.className = 'mt-2 h-[44px] w-full rounded-full vanta-violet-cta text-[12.5px] font-semibold tap-scale';
+          confirm.textContent = 'Restore and replace';
+          confirm.onclick = window.applyBackupRestore;
+          result.append(summary, confirm);
+        } catch (err) {
+          result.textContent = err?.message || 'Could not open the backup';
+        }
+      };
+
+      window.applyBackupRestore = async function () {
+        const result = document.getElementById('restoreResult');
+        if (!stagedBackup) return;
+        try {
+          const backup = await backupModule();
+          const out = backup.applyBackup(stagedBackup);
+          if (!out.ok) {
+            result.textContent = out.error;
+            return;
+          }
+          stagedBackup = null;
+          result.textContent = 'Restored. Opening…';
+          location.replace('./index.html');
+        } catch (err) {
+          result.textContent = err?.message || 'Could not restore the backup';
+        }
       };
 
       window.copyShieldedAddress = function () {
