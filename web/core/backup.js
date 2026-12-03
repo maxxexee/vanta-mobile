@@ -89,6 +89,9 @@ export async function createBackup(passphrase) {
   const payload = {
     v: VERSION,
     createdAt: new Date().toISOString(),
+    // The claimed handle lives in localStorage only, like everything else here,
+    // so a restore has to carry it or the new device stops at onboarding.
+    handle: localStorage.getItem('vanta-onboarded') || null,
     identity: { secretKey: identity.secretKey },
     wallet: sessionWallet?.secretKey
       ? { publicKey: sessionWallet.publicKey, secretKey: sessionWallet.secretKey }
@@ -172,6 +175,7 @@ export function describeBackup(payload) {
  */
 export function applyBackup(payload) {
   try {
+    if (payload.handle) localStorage.setItem('vanta-onboarded', payload.handle)
     localStorage.setItem(STORES.identity, JSON.stringify({ secretKey: payload.identity.secretKey }))
     if (payload.wallet?.secretKey) {
       // Through walletStore, so the session slot, the active pointer and the
