@@ -28,6 +28,7 @@ jobs:
           cache: pnpm
 
       - run: pnpm lint
+      - run: pnpm test
       - run: node scripts/assert-no-legacy.mjs
 
       # The same build the deploy runs, so a green check means the site can

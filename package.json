@@ -12,6 +12,7 @@
     "bundle:android": "node scripts/bundle-android.mjs",
     "build:android": "npm run build && node scripts/bundle-android.mjs",
     "lint": "oxlint",
+    "test": "node --test web/core relayer",
     "preview": "vite preview",
     "relayer": "node relayer/server.js",
     "ring:check": "node scripts/ring-check.mjs",
