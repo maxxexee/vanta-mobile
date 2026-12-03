@@ -2017,6 +2017,15 @@
  console.error('[vanta] the key module did not load:', err);
  }
  window.dispatchEvent(new Event('vanta-identity-ready'));
+ // Before the engine chunk: the deposit ledger reads through this store, and
+ // loading it after several megabytes would leave an early read with nothing.
+ try {
+ window.vantaSealed = await import('./core/sealedStore.js');
+ } catch (err) {
+ window.vantaSealedError = err;
+ console.error('[vanta] the sealed store module did not load:', err);
+ }
+ window.dispatchEvent(new Event('vanta-sealed-ready'));
  try {
  window.vantaCreateBackup = (await import('./core/backup.js')).createBackup;
  } catch (err) {
