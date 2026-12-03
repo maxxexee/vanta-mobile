@@ -30,6 +30,9 @@ const VERSION = 1
 // here, while staying short enough to feel like a normal button press.
 const KDF_PARAMS = { N: 2 ** 14, r: 8, p: 1, dkLen: 32 }
 const NONCE_BYTES = 24
+// A real backup with a long history is a few hundred KB of base64. Anything
+// past this is refused before atob can allocate it.
+const MAX_BACKUP_CHARS = 8 * 1024 * 1024
 
 const STORES = {
   identity: 'vanta-ephemeral',
@@ -130,6 +133,9 @@ export async function createBackup(passphrase) {
 /** Parse + decrypt. Returns the payload without touching any local store. */
 export async function openBackup(text, passphrase) {
   if (!text || !passphrase) return { ok: false, error: 'Both the backup text and its passphrase are required' }
+  if (String(text).length > MAX_BACKUP_CHARS) {
+    return { ok: false, error: 'That text is too large to be a Vanta backup' }
+  }
   let envelope
   try {
     envelope = JSON.parse(atob(String(text).trim()))
@@ -139,13 +145,29 @@ export async function openBackup(text, passphrase) {
   if (envelope?.format !== FORMAT) return { ok: false, error: 'That is not a Vanta backup file' }
   if (Number(envelope.v) > VERSION) return { ok: false, error: 'This backup was made by a newer version of Vanta' }
 
+  // The envelope carries its own KDF cost, so it can ask for gigabytes of
+  // scrypt memory. Bound it to what this build will run, and refuse anything
+  // outside the bound instead of clamping: a clamped cost decrypts to garbage,
+  // which reads as a wrong passphrase.
+  const bounded = (value, fallback, min, max) => {
+    if (value === undefined || value === null) return fallback
+    const n = Number(value)
+    return Number.isInteger(n) && n >= min && n <= max ? n : null
+  }
+  const N = bounded(envelope.N, KDF_PARAMS.N, 2 ** 12, 2 ** 16)
+  const r = bounded(envelope.r, KDF_PARAMS.r, 1, 8)
+  const p = bounded(envelope.p, KDF_PARAMS.p, 1, 4)
+  if (N === null || r === null || p === null) {
+    return { ok: false, error: 'This backup asks for key stretching this build does not run' }
+  }
+
   try {
     const salt = fromBase64(envelope.salt)
     const nonce = fromBase64(envelope.nonce)
     const key = await scryptAsync(passphrase, salt, {
-      N: Number(envelope.N) || KDF_PARAMS.N,
-      r: Number(envelope.r) || KDF_PARAMS.r,
-      p: Number(envelope.p) || KDF_PARAMS.p,
+      N,
+      r,
+      p,
       dkLen: KDF_PARAMS.dkLen,
     })
     const plaintext = xchacha20poly1305(key, nonce).decrypt(fromBase64(envelope.ct))
