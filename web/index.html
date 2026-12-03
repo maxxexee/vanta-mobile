@@ -491,6 +491,14 @@
    50% { transform: scale(1.04); opacity: 1; }
  }
 
+ /* The send overlay frosts the wallet with `backdrop-filter`, which Android
+    WebViews drop: without it the completion screen is an 18% tint you can read
+    the balance through. Blurring the content underneath is a plain filter, so
+    it lands on every renderer and the success screen reads as frosted glass. */
+ main.send-open > :not(#sendOverlay) {
+   filter: blur(16px);
+ }
+
  .send-overlay {
    opacity: 0;
    pointer-events: none;
@@ -4252,6 +4260,7 @@
 
   overlay.classList.remove('phase-flight', 'phase-complete', 'send-failed');
   overlay.classList.add('active', 'phase-signing');
+  document.getElementById('walletApp')?.classList.add('send-open');
 
   const topLabel = document.getElementById('sendTopLabel');
   const topDot = document.getElementById('sendTopDot');
@@ -4620,6 +4629,7 @@ function paintPortfolio(snapshot) {
    sendCopyTimer = null;
  }
  overlay.classList.remove('active', 'phase-signing', 'phase-flight', 'phase-complete', 'send-failed');
+ document.getElementById('walletApp')?.classList.remove('send-open');
  setSendEclipsePhase('idle');
  resetSendSlider();
  switchTab('Portfolio');
