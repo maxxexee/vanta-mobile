@@ -871,6 +871,13 @@ const schemaReady = db.isEnabled()
       })
   : Promise.resolve(false)
 
+// Refuse before the socket opens. This used to live inside the listen
+// callback, which runs after the server is already accepting traffic.
+if (isProd && !TOKEN) {
+  console.error('✗ Refusing to run in production without RELAYER_TOKEN.')
+  process.exit(1)
+}
+
 app.listen(PORT, async () => {
   console.log(`\n🛡️  Vanta Relayer listening on :${PORT}`)
   console.log(`   Wallet:  ${RELAYER_ADDR}`)
@@ -886,9 +893,5 @@ app.listen(PORT, async () => {
       '\n   ⚠  RELAYER_TOKEN is not set — /relay and /fund are UNAUTHENTICATED.\n' +
         '      Fine on localhost. NEVER deploy it this way: /fund would be an open faucet.\n',
     )
-  }
-  if (isProd && !TOKEN) {
-    console.error('   ✗ Refusing to run in production without RELAYER_TOKEN.')
-    process.exit(1)
   }
 })
