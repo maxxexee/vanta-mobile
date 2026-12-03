@@ -2042,6 +2042,13 @@
  }
  window.dispatchEvent(new Event('vanta-names-ready'));
  try {
+ window.vantaSealed = await import('./core/sealedStore.js');
+ } catch (err) {
+ window.vantaSealedError = err;
+ console.error('[vanta] the sealed store module did not load:', err);
+ }
+ window.dispatchEvent(new Event('vanta-sealed-ready'));
+ try {
  const { loadHistory, saveHistory, clearHistory } = await import('./core/localHistory.js')
  const rows = loadHistory()
  window.vantaHistory = {
@@ -2090,20 +2097,28 @@
  // This ledger records what actually reached the pool, so the cards can show
  // it as shielded but not yet spendable.
  const SHIELDED_DEPOSITS_KEY = 'vanta-shielded-deposits'
+ // The ledger names amounts, so it is sealed like the history store. An older
+ // build wrote it as plain JSON; that copy is read once and rewritten sealed.
  function readShieldedDeposits() {
+ const sealed = window.vantaSealed;
+ if (sealed) {
+ const rows = sealed.readSealed(SHIELDED_DEPOSITS_KEY)
+ if (Array.isArray(rows)) return rows
+ }
  try {
- const rows = JSON.parse(localStorage.getItem(SHIELDED_DEPOSITS_KEY) || '[]')
- return Array.isArray(rows) ? rows : []
+ const legacy = JSON.parse(localStorage.getItem(SHIELDED_DEPOSITS_KEY) || '[]')
+ if (Array.isArray(legacy) && legacy.length) {
+ if (sealed) sealed.writeSealed(SHIELDED_DEPOSITS_KEY, legacy)
+ return legacy
+ }
  } catch (err) {
  return []
  }
+ return []
  }
  function writeShieldedDeposits(rows) {
- try {
- localStorage.setItem(SHIELDED_DEPOSITS_KEY, JSON.stringify(rows))
- } catch (err) {
- console.warn('[vanta] could not store the shielded deposit ledger:', err?.message || err)
- }
+ if (!window.vantaSealed) return
+ window.vantaSealed.writeSealed(SHIELDED_DEPOSITS_KEY, rows)
  }
  window.vantaNoteShieldedDeposit = (row) => {
  if (!row?.signature || !Number.isFinite(row.amount)) return

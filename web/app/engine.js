@@ -32,6 +32,7 @@ import {
   savePendingShield,
 } from '../core/pendingShield.js'
 import { seedInboundBaseline, takeFreshInbound } from '../core/inboundNotes.js'
+import { readSealed, writeSealed } from '../core/sealedStore.js'
 
 const HELIUS_API_KEY = import.meta.env.VITE_HELIUS_API_KEY ?? ''
 
@@ -296,20 +297,22 @@ const ASSET_INFO = {
 }
 
 function readPrivateCache(owner) {
+  const cached = readSealed(PRIVATE_CACHE_KEY)
+  if (cached?.owner === owner && Array.isArray(cached.rows)) return cached
+  // Migration: an older build wrote this as plain JSON. Keep the rows, then
+  // rewrite them sealed so the plaintext copy does not survive this launch.
   try {
-    const cached = JSON.parse(localStorage.getItem(PRIVATE_CACHE_KEY) || 'null')
-    if (cached?.owner === owner && Array.isArray(cached.rows)) return cached
+    const legacy = JSON.parse(localStorage.getItem(PRIVATE_CACHE_KEY) || 'null')
+    if (legacy?.owner === owner && Array.isArray(legacy.rows)) {
+      writeSealed(PRIVATE_CACHE_KEY, legacy)
+      return legacy
+    }
   } catch {}
   return null
 }
 
 function writePrivateCache(owner, rows) {
-  try {
-    if (!rows.length) localStorage.removeItem(PRIVATE_CACHE_KEY)
-    else localStorage.setItem(PRIVATE_CACHE_KEY, JSON.stringify({ owner, at: Date.now(), rows }))
-  } catch (err) {
-    console.warn('[engine] could not cache the private balance:', err?.message || err)
-  }
+  writeSealed(PRIVATE_CACHE_KEY, rows.length ? { owner, at: Date.now(), rows } : null)
 }
 
 // The note a private transfer creates is invisible until the indexer read
