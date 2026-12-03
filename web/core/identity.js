@@ -134,34 +134,38 @@ export function createWallet() {
   return persist(secretFromSeed(crypto.getRandomValues(new Uint8Array(32))))
 }
 
+/** Decode a private key to its seed without touching storage. */
+function seedFromText(text) {
+  const bytes = base58Decode(text)
+  if (bytes.length === 32) return bytes
+  if (bytes.length !== 64) throw new Error('A private key is 32 or 64 bytes, base58 encoded')
+  const seed = bytes.slice(0, 32)
+  const derived = ed25519.getPublicKey(seed)
+  for (let i = 0; i < 32; i++) {
+    if (bytes[32 + i] !== derived[i]) throw new Error('That key does not match its own public half')
+  }
+  return seed
+}
+
+/**
+ * The address a key would restore, without making it the wallet. Onboarding
+ * uses this to name the wallet that an import is about to replace.
+ */
+export function addressFromPrivateKey(text) {
+  return base58Encode(ed25519.getPublicKey(seedFromText(text)))
+}
+
 /**
  * Restore from a base58 private key. Both shapes are accepted: the 64-byte
  * seed+public key that Solana tooling exports, and a bare 32-byte seed.
  */
 export function importPrivateKey(text) {
-  const bytes = base58Decode(text)
-  let seed
-  if (bytes.length === 64) {
-    seed = bytes.slice(0, 32)
-    const derived = ed25519.getPublicKey(seed)
-    for (let i = 0; i < 32; i++) {
-      if (bytes[32 + i] !== derived[i]) throw new Error('That key does not match its own public half')
-    }
-    // A restored key brings its own identity with it.
-    try {
-      localStorage.removeItem(SHIELDED_STORE)
-    } catch {
-      /* private-mode storage; persist() will try again */
-    }
-  } else if (bytes.length === 32) {
-    seed = bytes
-    try {
-      localStorage.removeItem(SHIELDED_STORE)
-    } catch {
-      /* see above */
-    }
-  } else {
-    throw new Error('A private key is 32 or 64 bytes, base58 encoded')
+  const seed = seedFromText(text)
+  // A restored key brings its own identity with it.
+  try {
+    localStorage.removeItem(SHIELDED_STORE)
+  } catch {
+    /* private-mode storage; persist() will try again */
   }
   return persist(secretFromSeed(seed))
 }
