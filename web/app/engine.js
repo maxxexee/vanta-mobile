@@ -850,7 +850,13 @@ export const engine = {
     try {
       compiled = await zk.buildTransferTransaction(params)
     } catch (err) {
-      const reason = `${err?.code || ''} ${err?.message || ''}`
+      // The SDK reports a builder failure as its own code (`WALLET_BUILD_TRANSFER`)
+      // and keeps the real reason in `causeCode`/`causeCodes`. A plain recipient
+      // therefore never matches `NOT_REGISTERED` on `code` or `message` alone.
+      const causeCodes = Array.isArray(err?.causeCodes) ? err.causeCodes : []
+      const reason = [err?.code, err?.message, err?.causeCode, ...causeCodes]
+        .filter(Boolean)
+        .join(' ')
       if (!/NOT_REGISTERED/.test(reason)) throw err
       // No shielded record at that address, so this is a public exit instead.
       route = 'public'
