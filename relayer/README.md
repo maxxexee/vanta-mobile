@@ -17,8 +17,8 @@ fresh privacy identity X able to pay for its own spends.
 | GET | `/address` | public | Relayer pubkey. |
 | POST | `/relay` | token | Fill the relayer's signer slot and submit a v1 tx. |
 | POST | `/fund` | token | Send SOL from the relayer to an address (small identity float). |
-| GET | `/tx/:address` | token | Transaction history for one address. |
-| POST | `/tx/report` | token | Report a tx the relayer never saw (Shadow/Ghost/send). |
+| GET | `/tx/:address` | identity proof | Transaction history for one address. |
+| POST | `/tx/report` | identity proof | Report a tx the relayer never saw (Shadow/Ghost/send). |
 | GET | `/names/:name` | public | Resolve `ai.vanta` → owner address. |
 | GET | `/names/available/:name` | public | Availability + validation reason. |
 | GET | `/names/owned/:address` | public | Handles owned by an address. |
@@ -58,6 +58,12 @@ This is the RPC-client twin of the v1 wallet-signing trap in `HANDOFF.md` §4.1.
 
 ### Testing
 
+Root tests cover the backup crypto and the v1 message parser:
+
+```bash
+pnpm test
+```
+
 ```bash
 RELAYER_PORT=3999 RELAYER_TOKEN=testtoken node relayer/server.js &
 TEST_TOKEN=testtoken node relayer/test-db.mjs
@@ -79,9 +85,13 @@ Layered on top:
 - **`/fund` caps** — per-request ceiling (`RELAYER_MAX_FUND_SOL`), a per-IP
   sliding window (`RELAYER_FUND_MAX_PER_WINDOW`, `RELAYER_FUND_LAMPORTS_PER_WINDOW`),
   and a global budget.
-- **Program allowlist** (`/relay`) — the v1 message's static account keys are
-  decoded and the tx is refused unless it touches a known program. Verified
+- **Program allowlist** (`/relay`) — the program id of every instruction is
+  decoded and the tx is refused unless a Vanta program is actually invoked.
+  Address-table lookups are resolved when the message has them. Verified
   addresses only; see `RELAYER_ALLOWED_PROGRAMS`.
+- **`/relay` cap** — a per-IP sliding window
+  (`RELAYER_RELAY_MAX_PER_WINDOW`, default 30 per minute), so a leaked token
+  cannot spend fees without limit.
 - **Fee-payer check** — the relayer must be slot 0; it will not co-sign a tx it
   isn't paying for.
 - **Body cap** — 256 kB JSON, and a 1400-byte message ceiling.
