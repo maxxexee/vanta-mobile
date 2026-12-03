@@ -361,17 +361,9 @@
             Private by default.
           </h1>
           <p class="mt-2.5 text-[14.5px] text-[var(--ink-2)] leading-[1.45] max-w-[300px]">
-            Shielded balances, instant sweeps, and zero public wallet history.
+            What you hold and what you send stay off the public record.
           </p>
 
-          <!-- Single Sleek Glass Pill Row -->
-          <div class="mt-6 inline-flex items-center gap-2.5 px-4 py-2 rounded-full bg-[var(--card)] border border-[var(--hairline)] shadow-[0_8px_24px_rgba(0,0,0,0.35)]">
-            <span class="text-[12px] font-semibold text-[var(--ink-1)]">Total Eclipse</span>
-            <span class="w-1 h-1 rounded-full bg-[#8b7cf6]"></span>
-            <span class="text-[12px] font-semibold text-[var(--accent-text)]">Zero-Trace</span>
-            <span class="w-1 h-1 rounded-full bg-[#8b7cf6]"></span>
-            <span class="text-[12px] font-semibold text-[var(--ink-1)]">Self-Custody</span>
-          </div>
         </div>
 
         <!-- Primary & Secondary Actions -->
@@ -475,7 +467,7 @@
         <span class="w-[62px]"></span>
         <div class="flex items-center gap-2 px-3 py-1 rounded-full bg-[var(--card)] border border-[var(--hairline)]">
           <span class="w-2 h-2 rounded-full bg-emerald-400"></span>
-          <span class="text-[11.5px] font-semibold text-[var(--ink-1)]">Vault Ready</span>
+          <span class="text-[11.5px] font-semibold text-[var(--ink-1)]">Ready</span>
         </div>
         <button type="button" onclick="resetOnboarding()"
           class="h-[30px] px-3 rounded-full bg-[var(--surface-2)] hover:bg-[var(--surface-hover)] border border-[var(--hairline)] text-[11.5px] font-semibold text-[var(--ink-2)] hover:text-[var(--ink-1)] tap-scale cursor-pointer">
@@ -501,7 +493,7 @@
           vaultprime.vanta
         </h3>
         <p class="mt-1 text-[13px] text-[var(--ink-2)]">
-          Shielded keys generated on device
+          Keys created on this device
         </p>
 
         <!-- Wavy Vanta Wallet Preview Card -->
@@ -533,7 +525,7 @@
                 </svg>
               </div>
               <div>
-                <div class="text-[13.5px] font-semibold text-[var(--ink-1)]">Shielded Balance</div>
+                <div class="text-[13.5px] font-semibold text-[var(--ink-1)]">Balance</div>
                 <div id="onboardingShieldedAddr" class="text-[11.5px] font-mono text-[var(--ink-2)]">…</div>
               </div>
             </div>
@@ -548,7 +540,7 @@
               <span class="text-[26px] font-semibold text-[var(--ink-1)] tracking-[-0.03em]">0.00</span>
               <span class="text-[14px] font-medium text-[var(--ink-2)]">USD</span>
             </div>
-            <span class="text-[12px] font-medium text-emerald-400">Total Eclipse Active</span>
+            <span class="text-[12px] font-medium text-emerald-400">Private</span>
           </div>
         </div>
       </div>
@@ -1500,7 +1492,7 @@
         el.select();
         document.execCommand('copy');
         document.body.removeChild(el);
-        showToast('Shielded address copied');
+        showToast('Address copied');
       };
 
       let toastTimer = null;
