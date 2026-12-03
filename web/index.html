@@ -2631,11 +2631,11 @@
  class="w-full flex items-center justify-between py-3.5 px-1.5 rounded-[18px] hover:bg-[var(--surface-2)] border-b border-[var(--hairline-soft)] last:border-none transition-colors tap-scale text-left"
  >
  <div class="min-w-0 pr-3">
- <div class="text-[14px] font-semibold text-[var(--ink-1)] truncate">${item.title}</div>
- <div class="text-[12px] text-[var(--ink-2)] mt-0.5">${historyTimeLabel(item)} · ${item.status}</div>
+ <div class="text-[14px] font-semibold text-[var(--ink-1)] truncate">${escapeText(item.title)}</div>
+ <div class="text-[12px] text-[var(--ink-2)] mt-0.5">${historyTimeLabel(item)} · ${escapeText(item.status)}</div>
  </div>
  <div class="flex items-center gap-2 shrink-0">
- <span class="text-[14px] font-semibold ${amountColor}">${item.amount}</span>
+ <span class="text-[14px] font-semibold ${amountColor}">${escapeText(item.amount)}</span>
  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#8A90A0" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
  <polyline points="9 18 15 12 9 6"></polyline>
  </svg>
@@ -2675,7 +2675,9 @@
  const tx = walletState.history[index];
  if (!tx) return;
  const body = document.getElementById('sheetBody');
- const shortHash = tx.txHash ? `${tx.txHash.slice(0, 6)}...${tx.txHash.slice(-6)}` : '5xK9vN...8nV5kP';
+ const shortHash = tx.txHash
+ ? escapeText(`${String(tx.txHash).slice(0, 6)}...${String(tx.txHash).slice(-6)}`)
+ : '5xK9vN...8nV5kP';
  const counterpartyLabel = tx.type === 'receive' ? 'From' : 'To';
  const isNegative = String(tx.amount).trim().startsWith('-');
  const amountColor = isNegative ? 'text-[var(--ink-1)]' : 'text-emerald-600';
@@ -2708,20 +2710,20 @@
  <div class="mt-2 text-center">
  <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/12 text-emerald-700 text-[12px] font-semibold">
  <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
- ${tx.status || 'Done'}
+ ${escapeText(tx.status || 'Done')}
  </span>
  <div class="mt-2.5 text-[28px] font-semibold tracking-[-0.03em] ${amountColor}">
- ${tx.amount}
+ ${escapeText(tx.amount)}
  </div>
  <div class="mt-0.5 text-[13.5px] font-medium text-[var(--ink-2)]">
- ${tx.usdValue || '$0.00'} USD
+ ${escapeText(tx.usdValue || '$0.00')} USD
  </div>
  </div>
 
  <div class="mt-4 bg-[var(--surface-2)] rounded-[24px] p-4 flex flex-col gap-3 text-[13.5px]">
  <div class="flex items-center justify-between">
  <span class="text-[var(--ink-2)] font-medium">${counterpartyLabel}</span>
- <span class="text-[var(--ink-1)] font-semibold truncate max-w-[190px]">${tx.counterparty || 'alex.sol'}</span>
+ <span class="text-[var(--ink-1)] font-semibold truncate max-w-[190px]">${escapeText(tx.counterparty || 'alex.sol')}</span>
  </div>
  <div class="flex items-center justify-between">
  <span class="text-[var(--ink-2)] font-medium">Time</span>
@@ -2729,14 +2731,14 @@
  </div>
  <div class="flex items-center justify-between">
  <span class="text-[var(--ink-2)] font-medium">Fee</span>
- <span class="text-[var(--ink-1)] font-semibold">${tx.fee || 'Auto'}</span>
+ <span class="text-[var(--ink-1)] font-semibold">${escapeText(tx.fee || 'Auto')}</span>
  </div>
  <div class="flex items-center justify-between pt-2 border-t border-[var(--hairline)]">
  <span class="text-[var(--ink-2)] font-medium">Tx Hash</span>
  <div class="flex items-center gap-2">
  <span class="text-[var(--ink-1)] font-semibold font-mono text-[12.5px]">${shortHash}</span>
  <button
- onclick="copyTextValue('${tx.txHash || shortHash}', 'Hash copied')"
+ onclick="copyReceiptHash(${index})"
  class="px-2.5 py-1 rounded-full bg-[var(--card)] border border-[var(--hairline)] text-[11.5px] font-semibold text-[var(--ink-1)] tap-scale"
  >
  Copy
@@ -2746,7 +2748,7 @@
  </div>
 
  <a
- href="${tx.explorerUrl || 'https://solscan.io'}"
+ href="${escapeText(safeExplorerUrl(tx.explorerUrl))}"
  target="_blank"
  rel="noopener noreferrer"
  class="mt-4 w-full h-[52px] rounded-full bg-[var(--solid)] text-[var(--on-solid)] text-[14.5px] font-medium flex items-center justify-center gap-2 shadow-[0_10px_24px_rgba(11,11,12,0.14)] tap-scale"
@@ -2759,6 +2761,12 @@
  </a>
  </div>
  `;
+ }
+
+ function copyReceiptHash(index) {
+ const tx = walletState.history[index];
+ if (!tx) return;
+ copyTextValue(tx.txHash || '', 'Hash copied');
  }
 
  function openSheet(type, extraData = {}) {
@@ -5813,6 +5821,17 @@ function announceInboundNotes() {
 
  function escapeText(value) {
  return String(value).replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+ }
+
+ // Only https is a receipt link. A javascript: or data: href would run in the
+ // app's origin when tapped.
+ function safeExplorerUrl(value) {
+ try {
+ const url = new URL(String(value || ''));
+ return url.protocol === 'https:' ? url.href : 'https://solscan.io';
+ } catch {
+ return 'https://solscan.io';
+ }
  }
 
  // -----------------------------------------------------------------------
