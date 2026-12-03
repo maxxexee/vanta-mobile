@@ -91,12 +91,19 @@ open class WebShellViewClient(
     private fun handleIntentScheme(url: String) {
         try {
             val intent = Intent.parseUri(url, Intent.URI_INTENT_SCHEME)
+            // A page can name any action, component or package in an intent:
+            // URI. Only a plain view intent is a link this app follows, and a
+            // page must not be able to name the activity it lands on.
+            if (intent.action != Intent.ACTION_VIEW || intent.component != null) return
             if (intent.resolveActivity(context.packageManager) != null) {
                 context.startActivity(intent)
             } else {
-                val fallback = intent.getStringExtra("browser_fallback_url")
-                if (fallback != null) {
-                    context.startActivity(Intent(Intent.ACTION_VIEW, fallback.toUri()))
+                val fallback = intent.getStringExtra("browser_fallback_url") ?: return
+                val fallbackUri = fallback.toUri()
+                // The fallback used to launch any scheme, including file: and
+                // intent:. A link may only fall back to the web.
+                if (fallbackUri.scheme == "https" || fallbackUri.scheme == "http") {
+                    context.startActivity(Intent(Intent.ACTION_VIEW, fallbackUri))
                 }
             }
         } catch (_: Exception) {

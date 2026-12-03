@@ -55,6 +55,11 @@ class WebShellChromeClient(
                     view: WebView,
                     request: WebResourceRequest,
                 ): Boolean {
+                    // window.open() can carry any scheme, including intent:
+                    // and file:. A popup is a web flow, so only http(s) leaves
+                    // this app, and nothing else is launched.
+                    val scheme = request.url.scheme
+                    if (scheme != "http" && scheme != "https") return true
                     view.context.startActivity(Intent(Intent.ACTION_VIEW, request.url))
                     return true
                 }
