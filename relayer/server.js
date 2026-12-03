@@ -43,12 +43,15 @@
  *    token is a capped faucet drain (see the /fund caps), not a privacy breach.
  *  - Rate limits are per-process and in-memory: they reset on redeploy and do
  *    not coordinate across machines. Run one machine.
- *  - Program-ID validation parses the v1 message's static account keys, and when
- *    a ring is configured it also resolves address-table lookups, because a ring
- *    transfer loads its program ids from tables. If the parse fails we log and
- *    allow, because a parser bug would otherwise brick the demo. A crafted
- *    malformed message is therefore *not* rejected here. Disable the whole check
- *    with RELAYER_ENFORCE_PROGRAMS=0.
+ *  - Program-ID validation reads the program id of every instruction, not the
+ *    account-key list: carrying the pool address as an unused account used to
+ *    be enough to have a fee paid. Address-table lookups are resolved when the
+ *    message has them, because a ring transfer loads its program ids from
+ *    tables. If the parse fails we log and allow, because a parser bug would
+ *    otherwise brick the demo. Disable the whole check with
+ *    RELAYER_ENFORCE_PROGRAMS=0.
+ *  - /relay is rate limited per IP. The token ships in the bundle, so the cap
+ *    is what still holds after a token leaks.
  */
 
 // NOTE: must come first. ESM evaluates imports in source order, and db.js reads
@@ -63,6 +66,7 @@ import { readFileSync, writeFileSync, existsSync } from 'fs'
 import { fileURLToPath } from 'url'
 import { dirname, join } from 'path'
 import * as db from './db.js'
+import { invokedPrograms, scanV1Message } from './wire.js'
 
 const __dirname = dirname(fileURLToPath(import.meta.url))
 const KEYPAIR_PATH = join(__dirname, 'relayer-keypair.json')
@@ -107,6 +111,13 @@ const ALLOWED_PROGRAMS = (
   .map((s) => s.trim())
   .filter(Boolean)
 const allowedProgramSet = new Set(ALLOWED_PROGRAMS)
+// Programs whose invocation is what makes a transaction Vanta's, as opposed to
+// merely naming one of them somewhere in its account list.
+const VANTA_PROGRAMS = new Set([
+  POOL_PROGRAM,
+  REGISTRY_PROGRAM,
+  ...(RING_PROGRAM ? [RING_PROGRAM] : []),
+])
 
 // /fund caps — the endpoint that actually moves money.
 const MAX_FUND_SOL = Number(process.env.RELAYER_MAX_FUND_SOL ?? 0.05)
@@ -189,20 +200,6 @@ function bs58Decode(str) {
 
 // ── v1 message parsing (static account keys) ──────────────────────
 // Layout: [0x81][header: 3][compact-u16 keyCount][keyCount × 32 bytes]…
-function readCompactU16(buf, offset) {
-  let value = 0
-  let shift = 0
-  let i = offset
-  for (;;) {
-    const byte = buf[i++]
-    if (byte === undefined) throw new Error('truncated compact-u16')
-    value |= (byte & 0x7f) << shift
-    if ((byte & 0x80) === 0) return { value, offset: i }
-    shift += 7
-    if (shift > 21) throw new Error('compact-u16 too long')
-  }
-}
-
 /**
  * Static account keys of a v1 message.
  *
@@ -220,65 +217,10 @@ function staticAccountKeysFromV1Message(msg) {
   return keys
 }
 
-/**
- * The address-table lookups of a v1 message.
- *
- * A ring transfer is large enough that its program ids come from lookup tables:
- * the 2552-byte message this app builds for a ring spend contains neither the
- * ring nor the pool program in its static keys or its raw bytes. Checking only
- * the static list therefore refuses every ring send as "no allowed program".
- *
- * Parses header -> static keys -> blockhash -> instructions -> lookups, all
- * little-endian compact-u16, and throws on anything unexpected so the caller
- * keeps its fail-open behaviour rather than rejecting a valid transaction.
- */
-function v1MessageLookups(msg) {
-  const version = msg[0]
-  if (version !== 0x81) throw new Error(`not a v1 message (first byte 0x${version?.toString(16)})`)
-  let off = 1 + 3
-  const keys = readCompactU16(msg, off)
-  off = keys.offset
-  if (keys.value === 0 || keys.value > 64) throw new Error(`implausible static key count ${keys.value}`)
-  off += keys.value * 32
-  off += 32 // recent blockhash
-  if (off > msg.length) throw new Error('message too short for static keys and blockhash')
-
-  const ixs = readCompactU16(msg, off)
-  off = ixs.offset
-  for (let i = 0; i < ixs.value; i++) {
-    off += 1 // program id index
-    const accounts = readCompactU16(msg, off)
-    off = accounts.offset + accounts.value
-    const data = readCompactU16(msg, off)
-    off = data.offset + data.value
-    if (off > msg.length) throw new Error('message too short for its instructions')
-  }
-
-  const count = readCompactU16(msg, off)
-  off = count.offset
-  const lookups = []
-  for (let i = 0; i < count.value; i++) {
-    if (off + 32 > msg.length) throw new Error('message too short for a lookup table')
-    const table = new PublicKey(msg.subarray(off, off + 32)).toBase58()
-    off += 32
-    const writable = readCompactU16(msg, off)
-    off = writable.offset
-    const writableIndexes = Array.from(msg.subarray(off, off + writable.value))
-    off += writable.value
-    const readonly = readCompactU16(msg, off)
-    off = readonly.offset
-    const readonlyIndexes = Array.from(msg.subarray(off, off + readonly.value))
-    off += readonly.value
-    if (off > msg.length) throw new Error('message too short for lookup indexes')
-    lookups.push({ table, indexes: [...writableIndexes, ...readonlyIndexes] })
-  }
-  return lookups
-}
-
 /** Resolve lookup-table indexes to the addresses they load, best-effort. */
-async function resolvedLookupAddresses(msg) {
+async function resolveLookups(lookups) {
   const found = []
-  for (const { table, indexes } of v1MessageLookups(msg)) {
+  for (const { table, indexes } of lookups) {
     const { value } = await connection.getAddressLookupTable(new PublicKey(table))
     const addresses = value?.state?.addresses ?? []
     for (const index of indexes) {
@@ -315,6 +257,23 @@ function isFreshTs(ts) {
 // ── In-memory per-IP sliding window for /fund ─────────────────────
 const fundWindows = new Map()
 let globalFundLamports = 0
+
+// ── In-memory per-IP sliding window for /relay ───────────────────────
+// The shared token ships inside the client bundle, so it deters scanners, not
+// a leaked build. A cap on how many fees one address can spend per minute is
+// the part that still holds after the token leaks.
+const relayWindows = new Map()
+const RELAY_WINDOW_MS = 60 * 1000
+const MAX_RELAY_PER_WINDOW = Number(process.env.RELAYER_RELAY_MAX_PER_WINDOW ?? 30)
+
+function takeRelaySlot(ip) {
+  const now = Date.now()
+  const hits = (relayWindows.get(ip) || []).filter((t) => now - t < RELAY_WINDOW_MS)
+  if (hits.length >= MAX_RELAY_PER_WINDOW) return false
+  hits.push(now)
+  relayWindows.set(ip, hits)
+  return true
+}
 
 function takeFundSlot(ip, lamports) {
   const now = Date.now()
@@ -398,6 +357,10 @@ app.get('/address', (req, res) => {
 // sig=null → this relayer signs it IF addr matches; otherwise the tx is refused.
 // v1 wire layout (kit v8): [messageBytes][sig slot0][sig slot1]...
 app.post('/relay', requireToken, async (req, res) => {
+  const ip = req.ip || req.socket?.remoteAddress || 'unknown'
+  if (!takeRelaySlot(ip)) {
+    return res.status(429).json({ ok: false, error: 'Too many relay requests from here. Try again shortly.' })
+  }
   try {
     const { message, slots } = req.body
     if (!message || !Array.isArray(slots) || slots.length === 0) {
@@ -422,29 +385,23 @@ app.post('/relay', requireToken, async (req, res) => {
       return res.status(400).json({ ok: false, error: 'Relayer must be the fee payer (slot 0)' })
     }
 
-    // Only relay for the programs Vanta actually uses. The parsed key list is
-    // kept for the history row so we can see what a tx actually touched.
+    // Only relay for programs the transaction actually invokes. Carrying a
+    // Vanta program's address as an unused account used to be enough to have
+    // the fee paid (AUDIT H2), so the account-key list is not the question.
     let touchedPrograms = []
     if (ENFORCE_PROGRAMS) {
       try {
-        const keys = staticAccountKeysFromV1Message(msgBytes)
-        touchedPrograms = keys.filter((k) => allowedProgramSet.has(k))
-        // Ring transfers load their program ids from address lookup tables, so a
-        // static-only check refuses every one of them. Resolve the lookups before
-        // giving up, and only when the static list came up empty.
-        if (touchedPrograms.length === 0 && RING_PROGRAM) {
-          const loaded = await resolvedLookupAddresses(msgBytes)
-          touchedPrograms = loaded.filter((k) => allowedProgramSet.has(k))
+        const scan = scanV1Message(msgBytes)
+        const staticKeys = staticAccountKeysFromV1Message(msgBytes)
+        const loadedKeys = await resolveLookups(scan.lookups)
+        const programs = invokedPrograms(scan, staticKeys, loadedKeys)
+        if (!programs.some((program) => VANTA_PROGRAMS.has(program))) {
+          console.warn(`  ✗ refused: ${programs.length} invoked program(s), none of them Vanta's`)
+          return res.status(400).json({ ok: false, error: 'Transaction does not invoke a Vanta program' })
         }
-        if (touchedPrograms.length === 0) {
-          console.warn(
-            `  ✗ refused: no allowlisted program among ${keys.length} static keys ` +
-              `(pool present: ${keys.includes(POOL_PROGRAM)}, registry present: ${keys.includes(REGISTRY_PROGRAM)})`,
-          )
-          return res.status(400).json({ ok: false, error: 'Transaction does not touch an allowed program' })
-        }
+        touchedPrograms = programs.filter((program) => allowedProgramSet.has(program))
       } catch (err) {
-        // Fail open: a parser bug must not brick the demo. See the header note.
+        // Fail open: a parser or lookup-table failure must not brick the demo.
         console.warn(`  ⚠ program check skipped (${err.message})`)
       }
     }
