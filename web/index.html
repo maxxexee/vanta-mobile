@@ -1962,8 +1962,6 @@
          <span id="sendTicketRecipient" class="text-[13.5px] font-medium text-[var(--ink-2)] truncate min-w-0"></span>
        </div>
 
-       <div id="sendRouteNote" class="mt-[10px] max-w-[300px] text-[12px] leading-[1.4] text-[var(--ink-2)] hidden"></div>
-
        <!-- 3-Step Micro Progress Indicator -->
        <div class="mt-[18px] flex items-center gap-1.5">
          <span id="stepDot1" class="send-step-pill h-1.5 w-6 rounded-full bg-[#8B7CF6]"></span>
@@ -3253,6 +3251,7 @@
  </div>
  <div id="recipientLastSentBadge" class="mt-1.5 flex items-center gap-1.5 text-[11.5px] font-medium text-[var(--ink-2)] hidden"></div>
  <div id="sendHandleResolve" role="status" aria-live="polite" class="mt-1.5 hidden"></div>
+ <div id="sendRouteHint" role="status" aria-live="polite" class="mt-1.5 hidden"></div>
  <div id="recentSuggestionsBox" class="hidden mt-2 pt-2 border-t border-[var(--hairline)] flex flex-col gap-1"></div>
 
  ${contactChipsHtml ? `
@@ -3349,6 +3348,7 @@
  bindSendSliderMechanics();
  refreshRecipientLastSentBadge();
  paintSendLookup();
+ paintSendRouteHint();
  }
 
  // A `.vanta` recipient is a lookup, not a key. The registry returns the owner
@@ -3362,7 +3362,27 @@
  walletState.lazySend.recipient = value;
  updateRecentSuggestions(value);
  refreshRecipientLastSentBadge();
+ paintSendRouteHint();
  scheduleSendLookup(value);
+ }
+
+ /**
+  * A pasted Solana address has no shielded record to look up, so the money
+  * leaves the pool to reach it. One chip says so before the slide, in the same
+  * slot the handle resolver uses. The payer is still the pool either way.
+  */
+ function paintSendRouteHint() {
+ const el = document.getElementById('sendRouteHint');
+ if (!el) return;
+ const typed = (walletState.lazySend.recipient || '').trim();
+ const isAddress = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(typed);
+ if (!isAddress) {
+ el.className = 'mt-1.5 hidden';
+ el.textContent = '';
+ return;
+ }
+ el.className = 'mt-1.5 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[var(--card)] border border-[var(--hairline)] text-[11.5px] font-medium text-[var(--ink-2)]';
+ el.textContent = 'Public withdrawal';
  }
 
  function scheduleSendLookup(raw) {
@@ -4217,22 +4237,10 @@
   if (subEl) subEl.textContent = subtitle;
  }
 
- /**
-  * One quiet line under the ticket when the recipient had no shielded record and
-  * the send left the pool as a withdrawal instead. Not a warning: the payer is
-  * still the pool, so only the recipient and the amount are public.
-  */
- function setSendRouteNote(text) {
-  const el = document.getElementById('sendRouteNote');
-  if (!el) return;
-  el.textContent = text || '';
-  el.classList.toggle('hidden', !text);
- }
 
  function openSendOverlay({ amountText, recipientText }) {
   const overlay = document.getElementById('sendOverlay');
   if (!overlay) return;
-  setSendRouteNote('');
   const amountEl = document.getElementById('sendTicketAmount');
   const recipientEl = document.getElementById('sendTicketRecipient');
   if (amountEl) amountEl.textContent = amountText;
@@ -4388,9 +4396,6 @@
     });
     upsertRecentContact(recipient.label, settled, symbol, recipient.address);
 
-    if (result?.route === 'public') {
-      setSendRouteNote('Paid from the pool. This address cannot receive privately, so only the recipient and the amount show on chain.');
-    }
     finishSendOverlay({
       ok: true,
       title: result?.confirmed ? 'Sent' : 'Submitted',
