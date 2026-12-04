@@ -118,25 +118,30 @@ node server.js
 No `RELAYER_TOKEN` locally: the server prints a loud warning and leaves the
 endpoints open so `npm run dev` works with zero setup.
 
-## Deploy (Fly.io, ~$4/month, no cold starts)
+## Deploy (Northflank)
+
+The live service is Northflank, at `https://p01--vanta-mobile--9ymc8tqmdxvj.code.run`.
+The old `relayer/fly.toml` is gone: it was a superseded target, and reading it
+was enough to get the proxy setup wrong.
+
+Fill `.env.local` with `DATABASE_URL` and `VITE_HELIUS_API_KEY`, then build the
+service environment:
 
 ```bash
-cd relayer
-fly launch --no-deploy          # pick a unique app name; update fly.toml if needed
-fly secrets set RELAYER_KEYPAIR="$(cat relayer-keypair.json)"
-fly secrets set RELAYER_TOKEN="$(openssl rand -hex 32)"
-fly secrets set DATABASE_URL="postgresql://...@ep-xxx-pooler.region.aws.neon.tech/neondb?sslmode=require"
-fly deploy
-fly logs                        # expect: allowlist on, Postgres connected, no token warning
+node scripts/nf-build-env.mjs
 ```
 
-Then point the app at it:
+That writes `/tmp/nf-patch.json` (mode 600) with the `runtimeEnvironment` the
+service runs with: keypair, token, database URL, RPC URL, and
+`RELAYER_TRUST_PROXY=1`. Use it as the environment for the Northflank service,
+then deploy the image with `relayer/` as the build context on port 3001.
 
-```bash
-# .env.local
-VITE_RELAYER_URL=https://<your-app>.fly.dev
-VITE_RELAYER_TOKEN=<the same hex token>
-```
+`RELAYER_TRUST_PROXY=1` is not optional there. Northflank terminates the request
+at its own proxy, so with zero trusted hops every caller looks like that proxy
+and they all share one rate-limit bucket.
+
+The script also writes `VITE_RELAYER_URL`, `VITE_RELAYER_TOKEN` and
+`VITE_FAUCET_URL` into `.env.local` for the APK build:
 
 ```bash
 npm run build:android && cd android && ./gradlew :app:assembleRelease
@@ -154,12 +159,12 @@ node -e "const{Keypair}=require('@solana/web3.js');const k=Keypair.generate();co
 ## Verify a deployment
 
 ```bash
-curl -s https://<your-app>.fly.dev/healthz                 # {"ok":true}
-curl -s https://<your-app>.fly.dev/status                  # address + balance
+curl -s https://p01--vanta-mobile--9ymc8tqmdxvj.code.run/healthz          # {"ok":true}
+curl -s https://p01--vanta-mobile--9ymc8tqmdxvj.code.run/status           # address + balance
 
-# must be 401 — if this returns a signature, /fund is open to the internet
+# must be 401. If this returns a signature, /fund is open to the internet
 curl -s -o /dev/null -w '%{http_code}\n' -X POST \
   -H 'Content-Type: application/json' \
   -d '{"address":"11111111111111111111111111111111","amount":0.01}' \
-  https://<your-app>.fly.dev/fund
+  https://p01--vanta-mobile--9ymc8tqmdxvj.code.run/fund
 ```

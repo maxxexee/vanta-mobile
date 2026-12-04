@@ -49,6 +49,9 @@ const PUBLIC_FAUCET_URL = 'https://p01--vanta-faucet--9ymc8tqmdxvj.code.run'
 const runtimeEnvironment = {
   NODE_ENV: 'production',
   RELAYER_PORT: '3001',
+  // Northflank terminates the request at its own proxy, one hop in front. With
+  // zero hops every caller looks like that proxy and shares one rate limit.
+  RELAYER_TRUST_PROXY: '1',
   CORS_ORIGINS:
     'https://appassets.androidplatform.net,https://vanta-mobile.xyz,https://www.vanta-mobile.xyz',
   RELAYER_TOKEN: token,

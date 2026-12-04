@@ -1,6 +1,6 @@
 # Vanta relayer — standalone image.
 #
-# Build context is relayer/ (see fly.toml / .dockerignore), so only the three
+# Build context is relayer/ (see .dockerignore), so only the three
 # deps the relayer actually needs are installed. The root package.json is NOT
 # usable here: it references @heliuslabs/zolana as `file:../zolana-sdk-v0.3.0`,
 # which cannot resolve inside a container.
