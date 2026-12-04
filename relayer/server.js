@@ -68,6 +68,7 @@ import { fileURLToPath } from 'url'
 import { dirname, join } from 'path'
 import * as db from './db.js'
 import { checkRelayMessage, scanV1Message } from './wire.js'
+import { reportAllowed } from './reportPolicy.js'
 
 const __dirname = dirname(fileURLToPath(import.meta.url))
 const KEYPAIR_PATH = join(__dirname, 'relayer-keypair.json')
@@ -265,6 +266,40 @@ function takeRelaySlot(ip) {
   hits.push(now)
   relayWindows.set(ip, hits)
   return true
+}
+
+// ── In-memory per-IP and per-actor window for /tx/report ─────────────
+// The proof shows the caller owns `actor`, and a fresh keypair is free. Without
+// a cap, every request buys an RPC lookup and a row in the table.
+const reportWindows = new Map()
+const REPORT_WINDOW_MS = 60 * 1000
+const MAX_REPORTS_PER_IP = Number(process.env.RELAYER_REPORT_MAX_PER_IP ?? 30)
+const MAX_REPORTS_PER_ACTOR = Number(process.env.RELAYER_REPORT_MAX_PER_ACTOR ?? 10)
+const MAX_WINDOWS = 5000
+
+function takeReportWindow(key, max) {
+  const now = Date.now()
+  // Keys are attacker-chosen. Prune expired windows before the map grows
+  // without a ceiling.
+  if (reportWindows.size > MAX_WINDOWS) {
+    for (const [entry, hits] of reportWindows) {
+      if (!hits.some((t) => now - t < REPORT_WINDOW_MS)) reportWindows.delete(entry)
+    }
+  }
+  const hits = (reportWindows.get(key) || []).filter((t) => now - t < REPORT_WINDOW_MS)
+  if (hits.length >= max) return false
+  hits.push(now)
+  reportWindows.set(key, hits)
+  return true
+}
+
+/** Base58 is the only encoding the rest of the wire uses for a signature. */
+function isBase58Signature(text) {
+  try {
+    return bs58Decode(String(text)).length === 64
+  } catch {
+    return false
+  }
 }
 
 // ── Express ───────────────────────────────────────────────────────
@@ -528,8 +563,12 @@ app.get('/tx/:address', async (req, res) => {
  */
 app.post('/tx/report', async (req, res) => {
   const { signature, flow, actor, proof, intent } = req.body ?? {}
-  if (!signature || typeof signature !== 'string') {
-    return res.status(400).json({ ok: false, error: 'Missing signature' })
+  const ip = req.ip || req.socket?.remoteAddress || 'unknown'
+  if (!takeReportWindow(`ip:${ip}`, MAX_REPORTS_PER_IP)) {
+    return res.status(429).json({ ok: false, error: 'Too many reports from here. Try again shortly.' })
+  }
+  if (!signature || typeof signature !== 'string' || !isBase58Signature(signature)) {
+    return res.status(400).json({ ok: false, error: 'Missing or malformed signature' })
   }
   if (flow && !db.FLOWS.includes(flow)) {
     return res.status(400).json({ ok: false, error: `Unknown flow '${flow}'` })
@@ -539,6 +578,9 @@ app.post('/tx/report', async (req, res) => {
   }
   if (!verifyProof(actor, `${REPORT_PREFIX}${signature}:${actor}`, proof)) {
     return res.status(401).json({ ok: false, error: 'Proof signature does not match actor' })
+  }
+  if (!takeReportWindow(`actor:${actor}`, MAX_REPORTS_PER_ACTOR)) {
+    return res.status(429).json({ ok: false, error: 'Too many reports for this address. Try again shortly.' })
   }
   if (!db.isEnabled()) return res.json({ ok: true, configured: false, stored: false })
 
@@ -566,12 +608,15 @@ app.post('/tx/report', async (req, res) => {
     // A ring deposit has the same shape as a v1 deposit: the public wallet funds
     // it, and X (the shielded owner) is not a static account. Recognise the ring
     // program too, or every v2 Shield receipt is refused as someone else's tx.
-    const isShieldDeposit =
-      flow === 'shield' &&
-      (onChain.accounts.includes(POOL_PROGRAM) ||
-        (RING_PROGRAM !== '' && onChain.accounts.includes(RING_PROGRAM)))
-    if (onChain && !onChain.accounts.includes(actor) && !isShieldDeposit) {
-      return res.status(403).json({ ok: false, error: 'That transaction does not involve the reporting address' })
+    const verdict = reportAllowed({
+      flow,
+      onChain,
+      actor,
+      poolProgram: POOL_PROGRAM,
+      ringProgram: RING_PROGRAM,
+    })
+    if (!verdict.ok) {
+      return res.status(403).json({ ok: false, error: verdict.error })
     }
     const verified = Boolean(onChain)
     const primaryActor = actor
