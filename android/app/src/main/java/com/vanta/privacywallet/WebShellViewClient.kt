@@ -1,7 +1,9 @@
 package com.vanta.privacywallet
 
+import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebView
@@ -43,18 +45,20 @@ open class WebShellViewClient(
         val url = request.url
         val scheme = url.scheme ?: return false
 
-        // Never intercept subframe (iframe) navigation — this breaks
-        // embedded SDKs like Privy that use cross-origin iframes.
+        // A subframe belongs to the page: the shell frames nothing itself, and
+        // only a main-frame link is one the app can act on.
         if (!request.isForMainFrame) return false
 
         return when (scheme) {
             "solana-wallet" -> {
-                context.startActivity(Intent(Intent.ACTION_VIEW, url))
-                // The wallet protocol library uses window.blur to detect that the
-                // wallet app opened.  In a WebView the blur event never fires
-                // naturally, so we dispatch a synthetic one to unblock the
-                // detection promise (3-second timeout in startSession.ts).
-                view.evaluateJavascript("window.dispatchEvent(new Event('blur'))", null)
+                // The wallet protocol library reads `window.blur` as proof that
+                // the wallet app opened, and falls back to its own timeout when
+                // the event never arrives. A WebView never fires it, so a launch
+                // that worked dispatches a synthetic one. A launch that failed
+                // must not: the wallet did not open.
+                if (openInAnotherApp(url)) {
+                    view.evaluateJavascript("window.dispatchEvent(new Event('blur'))", null)
+                }
                 true
             }
 
@@ -71,17 +75,32 @@ open class WebShellViewClient(
                 if (url.host == scopeHostProvider.invoke()) {
                     false
                 } else {
-                    context.startActivity(Intent(Intent.ACTION_VIEW, url))
+                    openInAnotherApp(url)
                     true
                 }
             }
 
-            else -> {
-                context.startActivity(Intent(Intent.ACTION_VIEW, url))
-                true
-            }
+            // Any other scheme is a link this app does not follow. Passing it to
+            // ACTION_VIEW let a page choose which handler on the device got the
+            // navigation, and with no handler installed it threw instead.
+            else -> true
         }
     }
+
+    /**
+     * Hand [url] to whichever app on the device claims it.
+     *
+     * @return false when nothing installed can open it. A device with no wallet
+     *         app is the normal case, not an error: the in-app wallet is the
+     *         fallback for exactly that device.
+     */
+    private fun openInAnotherApp(url: Uri): Boolean =
+        try {
+            context.startActivity(Intent(Intent.ACTION_VIEW, url))
+            true
+        } catch (_: ActivityNotFoundException) {
+            false
+        }
 
     companion object {
         /** Must match the domain used in build.gradle.kts and gradle.properties. */
@@ -107,7 +126,7 @@ open class WebShellViewClient(
                 }
             }
         } catch (_: Exception) {
-            // No handler available — silently ignore
+            // No handler available: silently ignore
         }
     }
 }
