@@ -21,7 +21,7 @@ import { SignedTeePolicy } from '@heliuslabs/spr/client'
 import * as kit from '@solana/kit'
 import { ed25519 } from '@noble/curves/ed25519.js'
 import { currentWallet, ensureShieldedIdentity } from '../core/identity.js'
-import { relayerFetch } from '../core/config.js'
+import { relayerFetch, faucetFetch } from '../core/config.js'
 import { USDC_MINTS, USDT_MINT, fetchHoldings } from '../core/portfolio.js'
 import {
   POOL_PROGRAM,
@@ -467,22 +467,22 @@ async function recoverPendingDeposit() {
 }
 
 /**
- * X owns the private notes and also pays their fees. The relayer cannot sign
- * that slot, so it funds X instead, a little at a time.
+ * X owns the private notes and also pays their fees. The relayer never moves
+ * money, so the devnet faucet (its own wallet, its own caps) is the grant path.
  */
 async function ensureFloat() {
   if (!runtime) return
   const balance = await solBalance(runtime.xAddress).catch(() => 0)
   if (balance >= FLOAT_FLOOR_LAMPORTS / 1e9) return
   try {
-    const res = await relayerFetch('/fund', {
+    const res = await faucetFetch('/faucet', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ address: runtime.xAddress, amount: FLOAT_AMOUNT_SOL }),
+      body: JSON.stringify({ address: runtime.xAddress }),
     })
     const data = await res.json().catch(() => ({}))
     if (!res.ok || !data.ok) {
-      console.warn('[engine] the relayer would not fund fees:', data.error || res.status)
+      console.warn('[engine] the faucet would not fund fees:', data.error || res.status)
     }
   } catch (err) {
     // Not fatal: registration and the deposit on-ramp are relayer-paid anyway.

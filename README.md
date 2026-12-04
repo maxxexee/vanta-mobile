@@ -42,8 +42,8 @@ text rendered in `web/index.html`.
   fix. A device compromise is a wallet compromise. The at-rest encryption on
   history and cached balances defends against a stray read or a partial dump,
   not against that.
-- The relayer's shared token ships inside the client bundle. It is
-  abuse-deterrence, not authentication.
+- The relayer ships no shared secret: it is a capped fee sponsor and never
+  moves its own money; the faucet is a separate service with its own caps.
 - Devnet only: no real assets, and balances are test funds.
 
 ## Layout
@@ -82,8 +82,8 @@ pnpm faucet                  # http://localhost:3003
 ```
 
 The relayer's name and history endpoints need `DATABASE_URL` (Postgres,
-server-side only). A production relayer refuses to start without
-`RELAYER_TOKEN`; the security model behind that split is documented at the top
+server-side only), and a production relayer refuses to start without a
+keypair. The security model behind each endpoint is documented at the top
 of `relayer/server.js`.
 
 ## Checks

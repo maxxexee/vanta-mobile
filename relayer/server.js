@@ -7,17 +7,17 @@
  * submits the raw v1 wire bytes: [message][sig slot0][sig slot1]...
  *
  * POST /relay   — { message: base64, slots: [{addr, sig}] } (empty slots, fee payer first)
- * POST /fund    — { address, amount } → sends SOL from relayer wallet
  * GET  /status  — health + balance        (public, read-only)
  * GET  /address — relayer pubkey          (public, read-only)
  * GET  /healthz — liveness for the platform probe (public, no RPC call)
  *
  * ── SECURITY MODEL ────────────────────────────────────────────────────
- * Two different kinds of gate, deliberately:
+ * Two different kinds of check, deliberately:
  *
- *  1. SPENDING (/relay, /fund, /names/claim) → shared RELAYER_TOKEN. Without it
- *     deployed publicly, /fund is an open faucet: anyone can drain the relayer
- *     by POSTing an address. The token is abuse-deterrence, not authentication.
+ *  1. /relay is a capped fee sponsor. There is no shared secret: the token that
+ *     used to gate it shipped in the APK, so it protected nothing and made the
+ *     bundle look secret-bearing. The per-IP cap is the bound now. /fund is
+ *     gone; the devnet faucet is a separate service with its own wallet.
  *
  *  2. PER-IDENTITY DATA (/tx/report, /tx/:address) → an Ed25519 signature by the
  *     address the row belongs to, with no shared secret involved. This is the
@@ -37,10 +37,9 @@
  *     ("never the amount or the recipient"). See schema.sql.
  *
  * Deliberate limitations, stated so nobody mistakes this for hardened infra:
- *  - The token is a shared secret embedded in the client bundle, so it deters
- *    scanners and casual abuse, not a determined attacker. It now protects only
- *    the spending endpoints; the data endpoints are identity-signed. A leaked
- *    token is a capped faucet drain (see the /fund caps), not a privacy breach.
+ *  - Nothing secret ships in the bundle: no token gates a money path, and the
+ *    data endpoints are identity-signed. What remains is a fee cap, which holds
+ *    whether or not someone reads the JS.
  *  - Rate limits are per-process and in-memory: they reset on redeploy and do
  *    not coordinate across machines. Run one machine.
  *  - Program-ID validation reads the program id of every instruction, not the
@@ -50,8 +49,8 @@
  *    tables. If the parse fails we log and allow, because a parser bug would
  *    otherwise brick the demo. Disable the whole check with
  *    RELAYER_ENFORCE_PROGRAMS=0.
- *  - /relay is rate limited per IP. The token ships in the bundle, so the cap
- *    is what still holds after a token leaks.
+ *  - /relay is rate limited per IP. That cap is the only abuse control, since
+ *    there is no token to leak.
  */
 
 // NOTE: must come first. ESM evaluates imports in source order, and db.js reads
@@ -75,7 +74,6 @@ const PORT = Number(process.env.RELAYER_PORT || 3001)
 const RPC_URL = process.env.SOLANA_RPC_URL || 'https://api.devnet.solana.com'
 
 // ── Config ────────────────────────────────────────────────────────
-const TOKEN = (process.env.RELAYER_TOKEN || '').trim()
 const isProd = process.env.NODE_ENV === 'production'
 const ENFORCE_PROGRAMS = process.env.RELAYER_ENFORCE_PROGRAMS !== '0'
 
@@ -118,14 +116,6 @@ const VANTA_PROGRAMS = new Set([
   REGISTRY_PROGRAM,
   ...(RING_PROGRAM ? [RING_PROGRAM] : []),
 ])
-
-// /fund caps — the endpoint that actually moves money.
-const MAX_FUND_SOL = Number(process.env.RELAYER_MAX_FUND_SOL ?? 0.05)
-const FUND_WINDOW_MS = Number(process.env.RELAYER_FUND_WINDOW_MS ?? 60 * 60 * 1000)
-const MAX_FUND_PER_WINDOW = Number(process.env.RELAYER_FUND_MAX_PER_WINDOW ?? 10)
-const MAX_FUND_LAMPORTS_PER_WINDOW = Number(
-  process.env.RELAYER_FUND_LAMPORTS_PER_WINDOW ?? 0.5 * LAMPORTS_PER_SOL,
-)
 
 // ── Ed25519 via node:crypto — bypasses web3's serialize() entirely ──
 function ed25519KeyObject(seed32) {
@@ -254,10 +244,6 @@ function isFreshTs(ts) {
   return Number.isFinite(value) && Math.abs(Date.now() - value) <= PROOF_MAX_AGE_MS
 }
 
-// ── In-memory per-IP sliding window for /fund ─────────────────────
-const fundWindows = new Map()
-let globalFundLamports = 0
-
 // ── In-memory per-IP sliding window for /relay ───────────────────────
 // The shared token ships inside the client bundle, so it deters scanners, not
 // a leaked build. A cap on how many fees one address can spend per minute is
@@ -273,25 +259,6 @@ function takeRelaySlot(ip) {
   hits.push(now)
   relayWindows.set(ip, hits)
   return true
-}
-
-function takeFundSlot(ip, lamports) {
-  const now = Date.now()
-  const hits = (fundWindows.get(ip) || []).filter((t) => now - t.at < FUND_WINDOW_MS)
-  const spent = hits.reduce((sum, t) => sum + t.lamports, 0)
-  if (hits.length >= MAX_FUND_PER_WINDOW) {
-    return { ok: false, error: `Rate limit: max ${MAX_FUND_PER_WINDOW} /fund calls per window` }
-  }
-  if (spent + lamports > MAX_FUND_LAMPORTS_PER_WINDOW) {
-    return { ok: false, error: 'Rate limit: per-IP SOL allowance for this window is exhausted' }
-  }
-  if (globalFundLamports + lamports > MAX_FUND_LAMPORTS_PER_WINDOW * 20) {
-    return { ok: false, error: 'Relayer global /fund budget exhausted for this window' }
-  }
-  hits.push({ at: now, lamports })
-  fundWindows.set(ip, hits)
-  globalFundLamports += lamports
-  return { ok: true }
 }
 
 // ── Express ───────────────────────────────────────────────────────
@@ -313,16 +280,6 @@ app.use(
   ),
 )
 app.use(express.json({ limit: '256kb' }))
-
-// Gate spending endpoints behind the shared token.
-function requireToken(req, res, next) {
-  if (!TOKEN) return next() // dev mode — warned about at boot
-  const provided = req.get('x-vanta-token') || (req.get('authorization') || '').replace(/^Bearer\s+/i, '')
-  if (!provided || provided !== TOKEN) {
-    return res.status(401).json({ ok: false, error: 'Unauthorized' })
-  }
-  next()
-}
 
 app.get('/healthz', (req, res) => res.json({ ok: true }))
 
@@ -356,7 +313,7 @@ app.get('/address', (req, res) => {
 // slots = the tx's required-signer list IN WIRE ORDER (fee payer first).
 // sig=null → this relayer signs it IF addr matches; otherwise the tx is refused.
 // v1 wire layout (kit v8): [messageBytes][sig slot0][sig slot1]...
-app.post('/relay', requireToken, async (req, res) => {
+app.post('/relay', async (req, res) => {
   const ip = req.ip || req.socket?.remoteAddress || 'unknown'
   if (!takeRelaySlot(ip)) {
     return res.status(429).json({ ok: false, error: 'Too many relay requests from here. Try again shortly.' })
@@ -463,69 +420,9 @@ app.post('/relay', requireToken, async (req, res) => {
   }
 })
 
-// ── Fund endpoint: send SOL from relayer to an address ────────────
-// This is the only endpoint that moves the relayer's own money. It is capped in
-// three ways: per-request size, per-IP sliding window, and a global budget.
-app.post('/fund', requireToken, async (req, res) => {
-  try {
-    const { address, amount } = req.body
-    if (!address) return res.status(400).json({ ok: false, error: 'Missing address' })
-
-    let toPubkey
-    try {
-      toPubkey = new PublicKey(address)
-    } catch {
-      return res.status(400).json({ ok: false, error: 'Invalid address' })
-    }
-
-    const requested = Number(amount ?? 0.05)
-    if (!Number.isFinite(requested) || requested <= 0) {
-      return res.status(400).json({ ok: false, error: 'Invalid amount' })
-    }
-    if (requested > MAX_FUND_SOL) {
-      return res.status(400).json({ ok: false, error: `Amount exceeds per-request cap of ${MAX_FUND_SOL} SOL` })
-    }
-    const lamports = Math.round(requested * LAMPORTS_PER_SOL)
-
-    const ip = req.ip || req.socket?.remoteAddress || 'unknown'
-    const slot = takeFundSlot(ip, lamports)
-    if (!slot.ok) return res.status(429).json({ ok: false, error: slot.error })
-
-    const balance = await connection.getBalance(relayerKeypair.publicKey)
-    if (balance < lamports + 10000) {
-      return res.status(400).json({ ok: false, error: `Relayer insufficient: ${balance / LAMPORTS_PER_SOL} SOL` })
-    }
-
-    const tx = new Transaction().add(
-      SystemProgram.transfer({ fromPubkey: relayerKeypair.publicKey, toPubkey, lamports }),
-    )
-    const { blockhash, lastValidBlockHeight } = await connection.getLatestBlockhash()
-    tx.recentBlockhash = blockhash
-    tx.lastValidBlockHeight = lastValidBlockHeight
-    tx.feePayer = relayerKeypair.publicKey
-    tx.sign(relayerKeypair)
-
-    const sig = await connection.sendRawTransaction(tx.serialize())
-    await connection.confirmTransaction({ signature: sig, blockhash, lastValidBlockHeight }, 'confirmed')
-    console.log(`Funded ${address.slice(0, 8)}... with ${requested} SOL`)
-
-    // No amount, no counterparty — the anchor is enough (AUDIT-2026-09-27 C2).
-    recordSafe({
-      signature: sig,
-      status: 'confirmed',
-      flow: 'fund',
-      flowSource: 'relayer',
-      relayerFeePayer: RELAYER_ADDR,
-      actors: [address],
-      primaryActor: address,
-    })
-
-    res.json({ ok: true, signature: sig, amount: requested })
-  } catch (err) {
-    console.error('Fund error:', err.message)
-    res.status(500).json({ ok: false, error: err.message })
-  }
-})
+// /fund is gone: it was the only endpoint that moved the relayer's own money,
+// and the shared token that gated it shipped in the APK. The devnet faucet is a
+// separate service with its own wallet and caps; the app funds fees from there.
 
 // ── Transaction history ───────────────────────────────────────────────
 
@@ -735,7 +632,7 @@ app.get('/names/owned/:address', async (req, res) => {
  * register a handle against someone else's address. Signature and public key
  * arrive as base58 strings.
  */
-app.post('/names/claim', requireToken, async (req, res) => {
+app.post('/names/claim', async (req, res) => {
   if (!db.isEnabled()) return res.status(503).json({ ok: false, error: 'Name registry is not configured' })
   try {
     const { name: rawName, ownerAddress, signature, claimSignature, skrPaid } = req.body ?? {}
@@ -873,25 +770,13 @@ const schemaReady = db.isEnabled()
 
 // Refuse before the socket opens. This used to live inside the listen
 // callback, which runs after the server is already accepting traffic.
-if (isProd && !TOKEN) {
-  console.error('✗ Refusing to run in production without RELAYER_TOKEN.')
-  process.exit(1)
-}
-
 app.listen(PORT, async () => {
   console.log(`\n🛡️  Vanta Relayer listening on :${PORT}`)
   console.log(`   Wallet:  ${RELAYER_ADDR}`)
   console.log(`   Network: ${RPC_URL}`)
-  console.log(`   /fund cap: ${MAX_FUND_SOL} SOL/request, ${MAX_FUND_PER_WINDOW}/window/IP`)
   console.log(`   Program allowlist check: ${ENFORCE_PROGRAMS ? 'on' : 'OFF'}`)
   const dbUp = await schemaReady
   console.log(
     `   Postgres: ${!db.isEnabled() ? 'not configured (history off)' : dbUp ? 'connected' : 'UNAVAILABLE'}`,
   )
-  if (!TOKEN) {
-    console.warn(
-      '\n   ⚠  RELAYER_TOKEN is not set — /relay and /fund are UNAUTHENTICATED.\n' +
-        '      Fine on localhost. NEVER deploy it this way: /fund would be an open faucet.\n',
-    )
-  }
 })

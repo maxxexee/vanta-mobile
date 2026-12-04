@@ -5,7 +5,7 @@
 //
 // ⚠ VITE_* values are compiled into the client bundle by Vite. They keep
 // secrets out of *git*, not out of the shipped app — anyone can read the built
-// JS. Treat the relayer token as abuse-deterrence, not authentication.
+// JS. Nothing secret belongs in a VITE_ variable.
 
 // Privacy relayer. Local dev talks to a relayer on this machine; a *built* app
 // must reach the deployed one. On a phone `localhost` is the phone itself, so
@@ -28,13 +28,10 @@ if (import.meta.env.PROD && !import.meta.env.VITE_RELAYER_URL) {
   )
 }
 
-export const RELAYER_TOKEN = import.meta.env.VITE_RELAYER_TOKEN ?? ''
-
-/** fetch() against the relayer, carrying the shared token when one is configured. */
+/** fetch() against the relayer. No token: nothing secret ships in the bundle. */
 export function relayerFetch(path, init = {}) {
   // Headers() normalises plain objects, arrays and Header instances alike.
   const headers = new Headers(init.headers)
-  if (RELAYER_TOKEN) headers.set('x-vanta-token', RELAYER_TOKEN)
   return fetch(`${RELAYER_URL}${path}`, { ...init, headers })
 }
 
@@ -45,10 +42,9 @@ export function relayerFetch(path, init = {}) {
 // the app then reports that rather than silently404ing.
 export const FAUCET_URL = (import.meta.env.VITE_FAUCET_URL || '').replace(/\/+$/, '')
 
-/** fetch() against the faucet service, carrying the same shared token. */
+/** fetch() against the faucet service. Capped per address, no token. */
 export function faucetFetch(path, init = {}) {
   const headers = new Headers(init.headers)
-  if (RELAYER_TOKEN) headers.set('x-vanta-token', RELAYER_TOKEN)
   return fetch(`${FAUCET_URL}${path}`, { ...init, headers })
 }
 

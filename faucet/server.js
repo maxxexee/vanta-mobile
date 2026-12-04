@@ -65,11 +65,7 @@ const PORT = Number(process.env.FAUCET_PORT || 3003)
 const RPC_URL = process.env.SOLANA_RPC_URL || 'https://api.devnet.solana.com'
 const isProd = process.env.NODE_ENV === 'production'
 
-// Token gate: abuse-deterrence, not authentication (it ships in the APK).
-// FAUCET_TOKEN first so this service can rotate independently; falls back to
-// the relayer's shared token so the client's existing x-vanta-token works.
-const TOKEN = (process.env.FAUCET_TOKEN || process.env.RELAYER_TOKEN || '').trim()
-
+// No token: the per-address and per-process caps below are the abuse control.
 // ── Caps ────────────────────────────────────────────────────────────
 // Tight defaults on purpose: a judge needs ~0.1 SOL to Shield 0.05–0.1 plus
 // the network fee, so 0.2 covers a full try. The budget ledger is per-process
@@ -152,16 +148,6 @@ app.use(
 )
 app.use(express.json({ limit: '16kb' }))
 
-// Gate the grant behind the shared token. Same pattern as the relayer.
-function requireToken(req, res, next) {
-  if (!TOKEN) return next() // dev mode — warned about at boot
-  const provided = req.get('x-vanta-token') || (req.get('authorization') || '').replace(/^Bearer\s+/i, '')
-  if (!provided || provided !== TOKEN) {
-    return res.status(401).json({ ok: false, error: 'Unauthorized' })
-  }
-  next()
-}
-
 app.get('/healthz', (req, res) => res.json({ ok: true }))
 
 app.get('/status', async (req, res) => {
@@ -188,10 +174,9 @@ app.get('/address', (req, res) => {
 // ── Faucet: fixed grant to the connected public wallet ─────────────
 // `Connection.requestAirdrop` is rate-limited by the public devnet faucet and
 // spent most of the demo failing with -32603, so this moves the money out of
-// the dedicated faucet wallet instead. Token-gated like the relayer's
-// spending endpoints — abuse deterrence, not authentication, since the token
-// ships in the APK. The money comes from FAUCET_KEYPAIR only.
-app.post('/faucet', requireToken, async (req, res) => {
+// the dedicated faucet wallet instead. The caps below are the abuse control:
+// no token ships in the APK. The money comes from FAUCET_KEYPAIR only.
+app.post('/faucet', async (req, res) => {
   try {
     if (!faucetKeypair) {
       return res.status(503).json({
@@ -262,10 +247,6 @@ app.post('/faucet', requireToken, async (req, res) => {
 // ── Boot ────────────────────────────────────────────────────────────
 // Refuse broken configs loudly rather than serving a button that404s for
 // every judge.
-if (isProd && !TOKEN) {
-  console.error('✗ Refusing to run in production without a token (FAUCET_TOKEN or RELAYER_TOKEN).')
-  process.exit(1)
-}
 if (isProd && !faucetKeypair) {
   console.error('✗ Refusing to run in production without a faucet keypair (FAUCET_KEYPAIR or faucet/faucet-keypair.json).')
   process.exit(1)
@@ -276,12 +257,6 @@ app.listen(PORT, () => {
   console.log(`   Wallet:  ${FAUCET_ADDR ?? '(none — /faucet returns 503)'}`)
   console.log(`   Network: ${RPC_URL}`)
   console.log(`   Caps:    ${FAUCET_SOL} SOL/claim, ${FAUCET_MAX_PER_ADDRESS_SOL} SOL/address, ${FAUCET_BUDGET_SOL} SOL budget/process`)
-  if (!TOKEN) {
-    console.warn(
-      '\n   ⚠  No token — /faucet is UNAUTHENTICATED.\n' +
-        '      Fine on localhost. NEVER deploy it this way.\n',
-    )
-  }
   if (faucetKeypair) {
     connection
       .getBalance(faucetKeypair.publicKey)
