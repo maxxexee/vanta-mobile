@@ -40,7 +40,6 @@ const env = Object.fromEntries(
 const HELIUS = env.VITE_HELIUS_API_KEY ?? ''
 const RELAYER = (env.VITE_RELAYER_URL || 'http://localhost:3001').replace(/\/+$/, '')
 const FAUCET = (env.VITE_FAUCET_URL || '').replace(/\/+$/, '')
-const RELAYER_TOKEN = env.VITE_RELAYER_TOKEN || ''
 const RPC_URL = HELIUS ? `https://devnet.helius-rpc.com/?api-key=${HELIUS}` : PUBLIC_RPC
 const RPC_WSS = HELIUS ? `wss://devnet.helius-rpc.com/?api-key=${HELIUS}` : ''
 
@@ -187,7 +186,7 @@ async function claimSol(address) {
   if (!FAUCET) throw new Error('VITE_FAUCET_URL not set')
   const res = await fetch(`${FAUCET}/faucet`, {
     method: 'POST',
-    headers: { 'content-type': 'application/json', 'x-vanta-token': RELAYER_TOKEN },
+    headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ address }),
   }).then((r) => r.json())
   if (!res.ok) throw new Error(`vanta faucet: ${res.error}`)
@@ -205,7 +204,7 @@ async function relayDeposit(compiled, depositorAddr, depositorSeed) {
   }
   const res = await fetch(`${RELAYER}/relay`, {
     method: 'POST',
-    headers: { 'content-type': 'application/json', 'x-vanta-token': RELAYER_TOKEN },
+    headers: { 'content-type': 'application/json' },
     body: JSON.stringify({
       message: Buffer.from(messageBytes).toString('base64'),
       slots,
@@ -234,7 +233,7 @@ async function deposit() {
       console.log(`  vanta faucet failed (${e.message}) — falling back to relayer /fund`)
       const r = await fetch(`${RELAYER}/fund`, {
         method: 'POST',
-        headers: { 'content-type': 'application/json', 'x-vanta-token': RELAYER_TOKEN },
+        headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ address: id.address, amount: 0.05 }),
       }).then((x) => x.json())
       if (!r.ok) throw new Error(`relayer /fund: ${r.error}`)
@@ -414,7 +413,7 @@ async function ensureXFloat(address, min = 2_000_000) {
   console.log(`X fee float ${(bal / 1e9).toFixed(6)} SOL — funding via relayer /fund`)
   const res = await fetch(`${RELAYER}/fund`, {
     method: 'POST',
-    headers: { 'content-type': 'application/json', 'x-vanta-token': RELAYER_TOKEN },
+    headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ address, amount: 0.01 }),
   }).then((r) => r.json())
   if (!res.ok) throw new Error(`relayer /fund: ${res.error}`)

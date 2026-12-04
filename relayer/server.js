@@ -16,8 +16,8 @@
  *
  *  1. /relay is a capped fee sponsor. There is no shared secret: the token that
  *     used to gate it shipped in the APK, so it protected nothing and made the
- *     bundle look secret-bearing. The per-IP cap is the bound now. /fund is
- *     gone; the devnet faucet is a separate service with its own wallet.
+ *     bundle look secret-bearing. The per-IP window and the balance floor are
+ *     the bound now. /fund is gone; the devnet faucet is a separate service.
  *
  *  2. PER-IDENTITY DATA (/tx/report, /tx/:address) → an Ed25519 signature by the
  *     address the row belongs to, with no shared secret involved. This is the
@@ -69,6 +69,7 @@ import { dirname, join } from 'path'
 import * as db from './db.js'
 import { checkRelayMessage, scanV1Message } from './wire.js'
 import { reportAllowed } from './reportPolicy.js'
+import { createWindow } from './relayPolicy.js'
 
 const __dirname = dirname(fileURLToPath(import.meta.url))
 const KEYPAIR_PATH = join(__dirname, 'relayer-keypair.json')
@@ -251,21 +252,32 @@ function isFreshTs(ts) {
   return Number.isFinite(value) && Math.abs(Date.now() - value) <= PROOF_MAX_AGE_MS
 }
 
-// ── In-memory per-IP sliding window for /relay ───────────────────────
-// The shared token ships inside the client bundle, so it deters scanners, not
-// a leaked build. A cap on how many fees one address can spend per minute is
-// the part that still holds after the token leaks.
-const relayWindows = new Map()
-const RELAY_WINDOW_MS = 60 * 1000
-const MAX_RELAY_PER_WINDOW = Number(process.env.RELAYER_RELAY_MAX_PER_WINDOW ?? 30)
+// ── Relay windows ────────────────────────────────────────────────────
+// In-memory, so they reset on restart and a fresh IP or key starts a fresh
+// one. They slow an actor. The durable cap is the balance floor below.
+const takeRelaySlot = createWindow({
+  max: Number(process.env.RELAYER_RELAY_MAX_PER_WINDOW ?? 30),
+  windowMs: 60 * 1000,
+})
+const takeActorSlot = createWindow({
+  max: Number(process.env.RELAYER_RELAY_MAX_PER_ACTOR ?? 10),
+  windowMs: 60 * 1000,
+})
 
-function takeRelaySlot(ip) {
+// The chain is the ledger: the relayer cannot spend past this balance, and the
+// floor survives restarts without touching Postgres.
+const MIN_RELAY_BALANCE_LAMPORTS = Number(process.env.RELAYER_MIN_BALANCE_LAMPORTS ?? 20_000_000)
+const BALANCE_CACHE_MS = 15 * 1000
+let balanceCache = { at: 0, lamports: null }
+
+async function relayerBalanceLamports() {
   const now = Date.now()
-  const hits = (relayWindows.get(ip) || []).filter((t) => now - t < RELAY_WINDOW_MS)
-  if (hits.length >= MAX_RELAY_PER_WINDOW) return false
-  hits.push(now)
-  relayWindows.set(ip, hits)
-  return true
+  if (balanceCache.lamports !== null && now - balanceCache.at < BALANCE_CACHE_MS) {
+    return balanceCache.lamports
+  }
+  const lamports = await connection.getBalance(relayerKeypair.publicKey)
+  balanceCache = { at: now, lamports }
+  return lamports
 }
 
 // ── In-memory per-IP and per-actor window for /tx/report ─────────────
@@ -391,6 +403,18 @@ app.post('/relay', async (req, res) => {
       return res.status(400).json({ ok: false, error: 'Relayer must be the fee payer (slot 0)' })
     }
 
+    // A fresh wallet gets a fresh window, so this is a speed bump, not a budget.
+    const actor = slots.find(
+      (slot, index) =>
+        index > 0 && typeof slot?.addr === 'string' && slot.addr !== RELAYER_ADDR,
+    )?.addr
+    if (actor && !takeActorSlot(actor)) {
+      return res.status(429).json({
+        ok: false,
+        error: 'Too many relay requests for this wallet. Try again shortly.',
+      })
+    }
+
     // Only relay for programs the transaction actually invokes. Carrying a
     // Vanta program's address as an unused account used to be enough to have
     // the fee paid (AUDIT H2), so the account-key list is not the question.
@@ -420,6 +444,18 @@ app.post('/relay', async (req, res) => {
         console.warn(`  ✗ refused: unreadable transaction (${err.message})`)
         return res.status(400).json({ ok: false, error: 'Could not verify this transaction' })
       }
+    }
+
+    let balance
+    try {
+      balance = await relayerBalanceLamports()
+    } catch (err) {
+      console.error(`  ✗ balance read failed: ${err.message}`)
+      return res.status(503).json({ ok: false, error: 'Relayer cannot check its fee budget right now' })
+    }
+    if (balance < MIN_RELAY_BALANCE_LAMPORTS) {
+      console.warn(`  ✗ refused: balance ${balance} below floor ${MIN_RELAY_BALANCE_LAMPORTS}`)
+      return res.status(503).json({ ok: false, error: 'Relayer fee budget is exhausted' })
     }
 
     console.log(`\n── Relay request: ${slots.length} slot(s) ──`)

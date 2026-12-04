@@ -28,7 +28,6 @@ const env = Object.fromEntries(
 )
 const HELIUS = env.VITE_HELIUS_API_KEY || ''
 const RELAYER = (env.VITE_RELAYER_URL || 'http://localhost:3001').replace(/\/$/, '')
-const TOKEN = env.VITE_RELAYER_TOKEN || ''
 const INDEXER_URL = 'https://d2xah7tnhdhcom.cloudfront.net'
 const PROVER_URL = 'https://d21ni15goiip6l.cloudfront.net'
 const PUBLIC_RPC = 'https://api.devnet.solana.com'
@@ -60,7 +59,7 @@ if (!(await rpcOk(RPC_URL))) {
 async function relayerFetch(path, body) {
   const res = await fetch(RELAYER + path, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...(TOKEN ? { 'x-vanta-token': TOKEN } : {}) },
+    headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body ?? {}),
   })
   const data = await res.json()

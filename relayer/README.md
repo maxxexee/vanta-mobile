@@ -1,12 +1,11 @@
 # Vanta relayer
 
-Fee/rent sponsor for Zolana transactions, plus the `/fund` gas float that keeps a
-fresh privacy identity X able to pay for its own spends.
+Fee/rent sponsor for Zolana transactions.
 
 > **Why the app needs this at all:** the SDK requires `feePayer == shielded owner`
 > for spends, so the relayer cannot pay for a Shadow or Ghost. What it *does* pay
-> is registration rent, the Shield deposit's fee, and a small SOL float so X can
-> act as its own fee payer. Full scope table in `HANDOFF.md` §2.4.
+> is registration rent and the Shield deposit's fee. Full scope table in
+> `HANDOFF.md` §2.4.
 
 ## Endpoints
 
@@ -15,14 +14,13 @@ fresh privacy identity X able to pay for its own spends.
 | GET | `/healthz` | public | Liveness. Does **not** call the RPC. |
 | GET | `/status` | public | Address, balance, database health. |
 | GET | `/address` | public | Relayer pubkey. |
-| POST | `/relay` | token | Fill the relayer's signer slot and submit a v1 tx. |
-| POST | `/fund` | token | Send SOL from the relayer to an address (small identity float). |
+| POST | `/relay` | fee payer + allowlist | Fill the relayer's signer slot and submit a v1 tx. |
 | GET | `/tx/:address` | identity proof | Transaction history for one address. |
 | POST | `/tx/report` | identity proof | Report a tx the relayer never saw (Shadow/Ghost/send). |
 | GET | `/names/:name` | public | Resolve `ai.vanta` → owner address. |
 | GET | `/names/available/:name` | public | Availability + validation reason. |
 | GET | `/names/owned/:address` | public | Handles owned by an address. |
-| POST | `/names/claim` | token | Register a handle. Requires an Ed25519 proof. |
+| POST | `/names/claim` | Ed25519 proof | Register a handle. |
 
 ## Postgres (Neon)
 
@@ -65,47 +63,38 @@ pnpm test
 ```
 
 ```bash
-RELAYER_PORT=3999 RELAYER_TOKEN=testtoken node relayer/server.js &
-TEST_TOKEN=testtoken node relayer/test-db.mjs
+RELAYER_PORT=3999 node relayer/server.js &
+node relayer/test-db.mjs
 ```
 
 Covers schema bootstrap, name validation (including 2-char handles like `ai`),
 the Ed25519 claim proof (forged vs valid), reserved names, one-name-per-identity,
-on-chain verification of a real devnet signature, and token gating. It prints the
+on-chain verification of a real devnet signature. It prints the
 SQL to clean up after itself.
 
 ## Security posture
 
-`/relay` and `/fund` are gated by `RELAYER_TOKEN` and the process **refuses to
-start in production without it**. Without the token, `/fund` is an open faucet
-that will drain the relayer.
+`/relay` has no auth. It is a capped fee sponsor: a per-IP window, a per-wallet
+window, and a balance floor it will not spend past. The floor is on chain, so it
+survives restarts.
 
 Layered on top:
 
-- **`/fund` caps** — per-request ceiling (`RELAYER_MAX_FUND_SOL`), a per-IP
-  sliding window (`RELAYER_FUND_MAX_PER_WINDOW`, `RELAYER_FUND_LAMPORTS_PER_WINDOW`),
-  and a global budget.
 - **Program allowlist** (`/relay`) — the program id of every instruction is
   decoded and the tx is refused unless a Vanta program is actually invoked.
-  Address-table lookups are resolved when the message has them. Verified
-  addresses only; see `RELAYER_ALLOWED_PROGRAMS`.
-- **`/relay` cap** — a per-IP sliding window
-  (`RELAYER_RELAY_MAX_PER_WINDOW`, default 30 per minute), so a leaked token
-  cannot spend fees without limit.
+  Address-table lookups are resolved when the message has them. An unreadable
+  message is refused.
 - **Fee-payer check** — the relayer must be slot 0; it will not co-sign a tx it
   isn't paying for.
 - **Body cap** — 256 kB JSON, and a 1400-byte message ceiling.
 
-**Stated limitations** (don't mistake this for hardened infrastructure):
+**Stated limitations**:
 
-1. The token ships inside the client bundle. It deters scanners and casual abuse,
-   not a determined attacker. Real auth needs a per-user session the client
-   can't forge.
-2. Rate limits are in-memory and per-process. Run **one** machine.
-3. If the v1 message parser throws, `/relay` logs and allows, because a parser
-   bug would otherwise brick the demo. A crafted malformed message therefore
-   bypasses the allowlist. Disable the check entirely with
-   `RELAYER_ENFORCE_PROGRAMS=0` if it ever misbehaves under time pressure.
+1. The in-memory windows reset on restart, and a fresh IP or wallet starts a
+   fresh one. They slow an actor; they do not bound total spend.
+2. The balance floor bounds total spend at whatever the wallet holds above the
+   floor. Keep only the float it needs.
+3. Set `RELAYER_ENFORCE_PROGRAMS=0` to disable the allowlist if it misbehaves.
 
 ## Local run
 
@@ -114,9 +103,6 @@ cd relayer
 npm install            # or rely on the root node_modules — resolution walks up
 node server.js
 ```
-
-No `RELAYER_TOKEN` locally: the server prints a loud warning and leaves the
-endpoints open so `npm run dev` works with zero setup.
 
 ## Deploy (Northflank)
 
@@ -140,8 +126,8 @@ then deploy the image with `relayer/` as the build context on port 3001.
 at its own proxy, so with zero trusted hops every caller looks like that proxy
 and they all share one rate-limit bucket.
 
-The script also writes `VITE_RELAYER_URL`, `VITE_RELAYER_TOKEN` and
-`VITE_FAUCET_URL` into `.env.local` for the APK build:
+The script also writes `VITE_RELAYER_URL` and `VITE_FAUCET_URL` into
+`.env.local` for the APK build:
 
 ```bash
 npm run build:android && cd android && ./gradlew :app:assembleRelease
@@ -161,10 +147,4 @@ node -e "const{Keypair}=require('@solana/web3.js');const k=Keypair.generate();co
 ```bash
 curl -s https://p01--vanta-mobile--9ymc8tqmdxvj.code.run/healthz          # {"ok":true}
 curl -s https://p01--vanta-mobile--9ymc8tqmdxvj.code.run/status           # address + balance
-
-# must be 401. If this returns a signature, /fund is open to the internet
-curl -s -o /dev/null -w '%{http_code}\n' -X POST \
-  -H 'Content-Type: application/json' \
-  -d '{"address":"11111111111111111111111111111111","amount":0.01}' \
-  https://p01--vanta-mobile--9ymc8tqmdxvj.code.run/fund
 ```
