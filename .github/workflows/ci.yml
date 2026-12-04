@@ -39,7 +39,8 @@ jobs:
   # The site repository (`maxxexee/vanta-site`) serves this wallet under `app/`
   # but cannot build it. The handover is a rolling release asset: the site build
   # downloads `vanta-web-dist.tgz` from the `web-build` release, so the URL is
-  # stable and the wallet on the site is whatever main last built.
+  # stable and the wallet on the site is whatever main last built. The last step
+  # asks Brimble to redeploy the site, so a push here also refreshes the domain.
   publish-web:
     needs: check
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
@@ -73,3 +74,18 @@ jobs:
               --notes "Rolling build of dist/. The site downloads it into app/." \
               --latest=false
           gh release upload web-build vanta-web-dist.tgz --clobber
+
+      - name: Deploy the site
+        env:
+          BRIMBLE_API_KEY: ${{ secrets.BRIMBLE_API_KEY }}
+        run: |
+          set -eu
+          bin="$RUNNER_TEMP/brimble"
+          mkdir -p "$bin"
+          # The site build downloads the asset uploaded above, so the redeploy
+          # has to come after it. The CLI is the published release for Linux:
+          # `npx` only has the retired 3.x line.
+          curl -fsSL -o "$bin/cli.tgz" \
+            https://github.com/brimblehq/anarchy/releases/download/v0.4.0/brimble_Linux_x86_64.tar.gz
+          tar -xzf "$bin/cli.tgz" -C "$bin" brimble
+          "$bin/brimble" project redeploy vanta-landing
