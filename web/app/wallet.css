@@ -1,0 +1,860 @@
+ /* ===================================================================== */
+ /* THEME TOKENS */
+ /* ===================================================================== */
+ :root {
+ color-scheme: light;
+ --ink-1: #0b0b0c;
+ --ink-2: #8a90a0;
+ --ink-3: #7c8394;
+ --solid: #0b0b0c;
+ --on-solid: #ffffff;
+ --card: #ffffff;
+ --card-a90: rgba(255, 255, 255, 0.9);
+ --card-a75: rgba(255, 255, 255, 0.75);
+ --surface-2: #f5f7fb;
+ --surface-3: #f1f4fa;
+ --surface-2-hi: #f8f9fb;
+ --surface-hover: #eceff7;
+ --chip: #e6e9f0;
+ --knob: #e0e5f3;
+ --knob-fill: #ffffff;
+ --track-off: #d5dbe7;
+ --hairline: #e5e8ef;
+ --hairline-soft: #f0f2f7;
+ --hairline-strong: rgba(255, 255, 255, 0.88);
+ --ring: rgba(255, 255, 255, 0.9);
+ --ring-faint: rgba(0, 0, 0, 0.05);
+ --hover-tint: rgba(0, 0, 0, 0.03);
+ --scrim: rgba(0, 0, 0, 0.3);
+ --icon-bg: #0b0b0c;
+ --icon-ink: #ffffff;
+ --orb-ink: #0b0b0c;
+ --nav-active: #f4efff;
+ --nav-shadow: inset 0 0 0 1px rgba(124, 58, 237, 0.16), 0 4px 14px rgba(124, 58, 237, 0.12);
+ --nav-ink: #6d28d9;
+ --accent-text: #7c3aed;
+ --accent-wash: rgba(124, 58, 237, 0.12);
+ --accent-link: #0052ff;
+ --wall-1: #dce0e6;
+ --wall-2: #eef1f5;
+ --wall-3: #e5e1f2;
+ --frame-1: #eeeff3;
+ --frame-2: #eceef3;
+ --frame-3: #e6eaf3;
+ --frame-4: #e2e1f6;
+ --frame-shadow: 0 30px 70px -15px rgba(15, 23, 42, 0.22);
+ --frame-edge: rgba(255, 255, 255, 0.82);
+ --shadow-soft: rgba(17, 24, 39, 0.035);
+ --vault-bg: rgba(241, 235, 255, 0.8);
+ --vault-edge: rgba(255, 255, 255, 0.88);
+ --overlay: rgba(235, 239, 248, 0.25);
+ --overlay-active: rgba(236, 240, 249, 0.78);
+ }
+
+ [data-theme="dark"] {
+ color-scheme: dark;
+ --ink-1: #e8e8ea;
+ --ink-2: #8f8f96;
+ --ink-3: #7f7f88;
+ --solid: #26262a;
+ --on-solid: #f4f4f6;
+ --card: #121214;
+ --card-a90: rgba(18, 18, 20, 0.92);
+ --card-a75: rgba(18, 18, 20, 0.78);
+ --surface-2: #18181b;
+ --surface-3: #1b1b1f;
+ --surface-2-hi: #1f1f23;
+ --surface-hover: #232327;
+ --chip: #27272a;
+ --knob: #0f0f12;
+ --knob-fill: #ededf0;
+ --track-off: #3a3a40;
+ --hairline: #27272a;
+ --hairline-soft: #222226;
+ --hairline-strong: rgba(255, 255, 255, 0.16);
+ --ring: rgba(255, 255, 255, 0.1);
+ --ring-faint: rgba(255, 255, 255, 0.08);
+ --hover-tint: rgba(255, 255, 255, 0.06);
+ --scrim: rgba(0, 0, 0, 0.62);
+ --icon-bg: #e8e8ea;
+ --icon-ink: #121214;
+ --orb-ink: #f4f4f6;
+ --nav-active: rgba(139, 124, 246, 0.14);
+ --nav-shadow: inset 0 0 0 1px rgba(139, 124, 246, 0.28);
+ --nav-ink: #a79bff;
+ --accent-text: #a79bff;
+ --accent-wash: rgba(139, 124, 246, 0.16);
+ --accent-link: #7aa2ff;
+ --wall-1: #08080a;
+ --wall-2: #0a0a0b;
+ --wall-3: #0b0910;
+ --frame-1: #0a0a0b;
+ --frame-2: #0c0c10;
+ --frame-3: #101018;
+ --frame-4: #14111f;
+ --frame-shadow: 0 30px 70px -15px rgba(0, 0, 0, 0.8);
+ --frame-edge: rgba(255, 255, 255, 0.07);
+ --shadow-soft: rgba(0, 0, 0, 0.5);
+ --vault-bg: rgba(24, 24, 27, 0.62);
+ --vault-edge: rgba(255, 255, 255, 0.08);
+ --overlay: rgba(10, 10, 11, 0.35);
+ --overlay-active: rgba(10, 10, 11, 0.82);
+ }
+
+ .nav-item .nav-icon-wrap {
+ width: 46px;
+ height: 46px;
+ background: transparent;
+ box-shadow: none;
+ }
+ .nav-item .nav-svg-fill { fill: var(--ink-2); }
+ .nav-item .nav-svg-stroke { stroke: var(--ink-2); }
+ .nav-item .nav-label { color: var(--ink-2); font-weight: 500; }
+ .nav-item.active .nav-icon-wrap {
+ width: 48px;
+ height: 48px;
+ background: var(--nav-active);
+ box-shadow: var(--nav-shadow);
+ }
+ .nav-item.active .nav-svg-fill { fill: var(--nav-ink); }
+ .nav-item.active .nav-svg-stroke { stroke: var(--nav-ink); }
+ .nav-item.active .nav-label { color: var(--nav-ink); font-weight: 600; }
+
+ [data-theme="dark"] .holo-orb {
+ background:
+ radial-gradient(circle at 32% 26%, rgba(255, 255, 255, 0.32) 0%, rgba(255, 255, 255, 0.05) 38%, transparent 64%),
+ conic-gradient(
+ from 215deg at 50% 50%,
+ #45566f 0deg,
+ #5e4659 65deg,
+ #3b5f5a 135deg,
+ #494070 205deg,
+ #6a5445 280deg,
+ #45566f 360deg
+ );
+ box-shadow:
+ inset 0 1.5px 3px rgba(255, 255, 255, 0.28),
+ inset 0 -2px 6px rgba(0, 0, 0, 0.6),
+ 0 2px 10px rgba(0, 0, 0, 0.55),
+ 0 0 20px rgba(139, 124, 246, 0.22);
+ }
+
+ [data-theme="dark"] .token-card-wrapper svg.card-shape path,
+ [data-theme="dark"] .swap-card-shadow svg.card-shape path {
+ stroke: var(--hairline);
+ stroke-width: 1;
+ }
+
+ * {
+ box-sizing: border-box;
+ -webkit-tap-highlight-color: transparent;
+ font-family: 'Plus Jakarta Sans', 'Inter', -apple-system, BlinkMacSystemFont, 'SF Pro Display', sans-serif;
+ }
+
+ body {
+ margin: 0;
+ min-height: 100vh;
+ display: flex;
+ align-items: center;
+ justify-content: center;
+ background: linear-gradient(155deg, var(--wall-1) 0%, var(--wall-2) 52%, var(--wall-3) 100%);
+ padding: 16px;
+ overflow-x: hidden;
+ }
+
+ .phone-frame {
+ width: 100%;
+ max-width: 393px;
+ height: 852px;
+ max-height: 94vh;
+ border-radius: 44px;
+ background: linear-gradient(
+ 180deg,
+ var(--frame-1) 0%,
+ var(--frame-2) 42%,
+ var(--frame-3) 74%,
+ var(--frame-4) 100%
+ );
+ box-shadow:
+ var(--frame-shadow),
+ 0 0 0 1px var(--frame-edge) inset;
+ position: relative;
+ overflow: hidden;
+ display: flex;
+ flex-direction: column;
+ justify-content: space-between;
+ user-select: none;
+ }
+
+ @media (max-width: 430px) {
+ body {
+ padding: 0;
+ background: var(--wall-2);
+ }
+ .phone-frame {
+ max-width: 100%;
+ height: 100vh;
+ max-height: 100vh;
+ border-radius: 0;
+ box-shadow: none;
+ }
+ }
+
+ .page-scroll {
+ flex: 1;
+ overflow-y: auto;
+ overflow-x: hidden;
+ scrollbar-width: none;
+ -ms-overflow-style: none;
+ }
+ .page-scroll::-webkit-scrollbar {
+ display: none;
+ }
+
+ .tab-page {
+ display: none;
+ animation: pageFadeIn 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+ }
+ .tab-page.active {
+ display: block;
+ }
+ @keyframes pageFadeIn {
+ from { opacity: 0; transform: translateY(6px); }
+ to { opacity: 1; transform: translateY(0); }
+ }
+
+ .holo-orb {
+ background:
+ radial-gradient(circle at 30% 28%, rgba(255, 255, 255, 0.96) 0%, rgba(255, 255, 255, 0.24) 38%, transparent 65%),
+ conic-gradient(
+ from 215deg at 50% 50%,
+ #dcd4ff 0deg,
+ #f0d9f7 65deg,
+ #c7d8ff 135deg,
+ #e3dcf9 205deg,
+ #f5e1f7 280deg,
+ #dcd4ff 360deg
+ );
+ box-shadow:
+ inset 0 1.5px 3px rgba(255, 255, 255, 0.92),
+ inset 0 -2px 5px rgba(124, 58, 237, 0.25),
+ 0 2px 10px rgba(17, 12, 34, 0.22);
+ transition: transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1);
+ }
+ .holo-orb:active {
+ transform: scale(0.93);
+ }
+
+ .vault-strip {
+ background: var(--vault-bg);
+ border: 1.5px solid var(--vault-edge);
+ backdrop-filter: blur(12px);
+ -webkit-backdrop-filter: blur(12px);
+ box-shadow: 0 4px 16px rgba(18, 25, 38, 0.025);
+ }
+
+ .token-carousel {
+ display: flex;
+ gap: 14px;
+ overflow-x: auto;
+ scroll-snap-type: x mandatory;
+ scroll-behavior: smooth;
+ padding-left: 18px;
+ padding-right: 18px;
+ scrollbar-width: none;
+ -ms-overflow-style: none;
+ }
+ .token-carousel::-webkit-scrollbar {
+ display: none;
+ }
+
+ .token-card-wrapper {
+ flex: 0 0 268px;
+ scroll-snap-align: start;
+ position: relative;
+ filter: drop-shadow(0 10px 24px var(--shadow-soft));
+ }
+
+ .swap-card-shadow {
+ filter: drop-shadow(0 10px 26px var(--shadow-soft));
+ }
+
+ .swap-amount-input {
+ background: transparent;
+ border: none;
+ outline: none;
+ text-align: right;
+ width: 100%;
+ color: var(--ink-1);
+ font-weight: 600;
+ letter-spacing: -0.03em;
+ }
+ .swap-amount-input::-webkit-outer-spin-button,
+ .swap-amount-input::-webkit-inner-spin-button {
+ -webkit-appearance: none;
+ margin: 0;
+ }
+
+ @keyframes chevronPulse1 {
+ 0%, 100% { opacity: 0.95; }
+ 50% { opacity: 0.35; }
+ }
+ @keyframes chevronPulse2 {
+ 0%, 100% { opacity: 0.35; }
+ 50% { opacity: 0.85; }
+ }
+ @keyframes chevronPulse3 {
+ 0%, 100% { opacity: 0.2; }
+ 65% { opacity: 0.7; }
+ }
+ .chev-1 { animation: chevronPulse1 1.6s infinite; }
+ .chev-2 { animation: chevronPulse2 1.6s infinite; }
+ .chev-3 { animation: chevronPulse3 1.6s infinite; }
+
+ .tap-scale {
+ transition: transform 0.16s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.16s ease;
+ }
+ .tap-scale:active {
+ transform: scale(0.96);
+ }
+
+ .toast-pill {
+ transform: translate(-50%, -22px);
+ opacity: 0;
+ pointer-events: none;
+ transition: all 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+ }
+ .toast-pill.show {
+ transform: translate(-50%, 0px);
+ opacity: 1;
+ }
+
+ .sheet-backdrop {
+ opacity: 0;
+ pointer-events: none;
+ transition: opacity 0.24s ease;
+ }
+ .sheet-backdrop.open {
+ opacity: 1;
+ pointer-events: auto;
+ }
+ .sheet-panel {
+ transform: translateY(100%);
+ transition: transform 0.3s cubic-bezier(0.22, 1, 0.36, 1);
+ max-height: 78%;
+ display: flex;
+ flex-direction: column;
+ }
+ .sheet-backdrop.open .sheet-panel {
+ transform: translateY(0);
+ }
+ #sheetBody {
+ flex: 1;
+ min-height: 0;
+ overflow-y: auto;
+ padding: 4px;
+ margin: -4px;
+ scrollbar-width: none;
+ -ms-overflow-style: none;
+ }
+ #sheetBody::-webkit-scrollbar {
+ display: none;
+ }
+
+ /* ===================================================================== */
+ /* TACTILE SHIELDED FLIGHT SEND CONFIRMATION OVERLAY (3D ECLIPSE -> CHECK) */
+ /* ===================================================================== */
+ .launch-cover {
+   position: absolute;
+   inset: 0;
+   z-index: 120;
+   display: flex;
+   flex-direction: column;
+   align-items: center;
+   justify-content: center;
+   gap: 20px;
+   background: linear-gradient(
+     180deg,
+     var(--frame-1) 0%,
+     var(--frame-2) 42%,
+     var(--frame-3) 74%,
+     var(--frame-4) 100%
+   );
+   transition: opacity 0.45s ease, visibility 0.45s ease;
+ }
+ .launch-cover.is-done {
+   opacity: 0;
+   visibility: hidden;
+   pointer-events: none;
+ }
+ .launch-mark {
+   width: 64px;
+   height: 64px;
+   border-radius: 9999px;
+   animation: launchBreathe 1.7s ease-in-out infinite;
+ }
+ .launch-word {
+   font-size: 12px;
+   font-weight: 600;
+   letter-spacing: 0.24em;
+   text-transform: uppercase;
+   color: var(--ink-2);
+ }
+ @keyframes launchBreathe {
+   0%, 100% { transform: scale(0.96); opacity: 0.85; }
+   50% { transform: scale(1.04); opacity: 1; }
+ }
+
+ /* The send overlay frosts the wallet with `backdrop-filter`, which Android
+    WebViews drop: without it the completion screen is an 18% tint you can read
+    the balance through. Blurring the content underneath is a plain filter, so
+    it lands on every renderer and the success screen reads as frosted glass. */
+ main.send-open > :not(#sendOverlay) {
+   filter: blur(16px);
+ }
+
+ .send-overlay {
+   opacity: 0;
+   pointer-events: none;
+   backdrop-filter: blur(0px);
+   -webkit-backdrop-filter: blur(0px);
+   background: var(--overlay);
+   /* Animating backdrop-filter repaints the whole overlay every frame, which
+      is what made the send open stutter on phones. The blur snaps on with the
+      overlay; only opacity is animated. */
+   transition: opacity 0.36s cubic-bezier(0.22, 1, 0.36, 1);
+ }
+ .send-overlay.active {
+   opacity: 1;
+   pointer-events: auto;
+   backdrop-filter: blur(26px) saturate(135%);
+   -webkit-backdrop-filter: blur(26px) saturate(135%);
+   background: var(--overlay-active);
+ }
+
+ .send-ambient-glow {
+   position: absolute;
+   width: 280px;
+   height: 280px;
+   top: 42%;
+   left: 50%;
+   transform: translate(-50%, -50%) scale(0.8);
+   border-radius: 9999px;
+   background: radial-gradient(circle, rgba(139, 124, 246, 0.26) 0%, rgba(56, 189, 248, 0.12) 45%, transparent 72%);
+   filter: blur(18px);
+   opacity: 0;
+   transition: opacity 0.6s ease, transform 0.7s cubic-bezier(0.22, 1, 0.36, 1);
+   pointer-events: none;
+ }
+ .send-overlay.phase-signing .send-ambient-glow,
+ .send-overlay.phase-flight .send-ambient-glow {
+   opacity: 1;
+   transform: translate(-50%, -50%) scale(1.08);
+ }
+ .send-overlay.phase-complete .send-ambient-glow {
+   opacity: 1;
+   transform: translate(-50%, -50%) scale(1.18);
+   background: radial-gradient(circle, rgba(16, 185, 129, 0.28) 0%, rgba(139, 124, 246, 0.12) 48%, transparent 74%);
+ }
+
+ .send-orbit-svg {
+   position: absolute;
+   inset: 0;
+   width: 100%;
+   height: 100%;
+   transform: rotate(-90deg);
+   pointer-events: none;
+ }
+ .send-orbit-track {
+   stroke: var(--hairline);
+   opacity: 0.75;
+ }
+ .send-orbit-arc {
+   stroke: url(#vantaSendArcGrad);
+   stroke-dasharray: 377;
+   stroke-dashoffset: 377;
+   transition: stroke-dashoffset 0.75s cubic-bezier(0.22, 1, 0.36, 1), stroke 0.4s ease;
+ }
+ .send-overlay.phase-signing .send-orbit-arc {
+   stroke-dashoffset: 255;
+ }
+ .send-overlay.phase-flight .send-orbit-arc {
+   stroke-dashoffset: 70;
+   transition-duration: 1.45s;
+ }
+ .send-overlay.phase-complete .send-orbit-arc {
+   stroke-dashoffset: 0;
+   stroke: #10B981;
+   transition-duration: 0.45s;
+ }
+
+ @keyframes vantaRadarWave {
+   0% {
+     transform: scale(0.72);
+     opacity: 0.65;
+   }
+   100% {
+     transform: scale(1.62);
+     opacity: 0;
+   }
+ }
+ .send-radar-ring {
+   position: absolute;
+   inset: 14px;
+   border-radius: 9999px;
+   border: 1.5px solid rgba(139, 124, 246, 0.45);
+   opacity: 0;
+   pointer-events: none;
+ }
+ .send-overlay.phase-flight .send-radar-ring-1 {
+   animation: vantaRadarWave 1.5s cubic-bezier(0.16, 1, 0.3, 1) infinite;
+ }
+ .send-overlay.phase-flight .send-radar-ring-2 {
+   animation: vantaRadarWave 1.5s cubic-bezier(0.16, 1, 0.3, 1) 0.55s infinite;
+ }
+
+ /* Center Glass Medallion (Hosts the 3D Eclipse Canvas -> Emerald Check) */
+ .send-medallion {
+   width: 112px;
+   height: 112px;
+   border-radius: 9999px;
+   position: relative;
+   display: flex;
+   align-items: center;
+   justify-content: center;
+   background: radial-gradient(circle at 32% 28%, rgba(167, 155, 255, 0.16) 0%, var(--card) 68%);
+   border: 1px solid var(--hairline-strong);
+   box-shadow:
+     0 18px 40px rgba(10, 12, 22, 0.22),
+     0 0 28px rgba(139, 124, 246, 0.18),
+     inset 0 1px 1px rgba(255, 255, 255, 0.25);
+   transform: scale(0.82);
+   /* Box shadows and gradients cannot be composited: transitioning them
+      repaints the medallion and its blur for the whole phase change. The
+      shadow swaps with the phase, only the transform animates. */
+   transition: transform 0.52s cubic-bezier(0.34, 1.56, 0.64, 1);
+   overflow: hidden;
+ }
+ .send-overlay.phase-signing .send-medallion {
+   transform: scale(1.02);
+   box-shadow:
+     0 20px 44px rgba(124, 58, 237, 0.28),
+     0 0 0 5px rgba(139, 124, 246, 0.12),
+     inset 0 1px 1px rgba(255, 255, 255, 0.28);
+ }
+ .send-overlay.phase-flight .send-medallion {
+   transform: scale(1.06);
+   box-shadow:
+     0 22px 48px rgba(124, 58, 237, 0.34),
+     0 0 0 8px rgba(139, 124, 246, 0.14),
+     inset 0 1px 1px rgba(255, 255, 255, 0.3);
+ }
+ .send-overlay.phase-complete .send-medallion {
+   transform: scale(1.08);
+   background: #10B981;
+   border-color: rgba(255, 255, 255, 0.45);
+   box-shadow:
+     0 20px 44px rgba(16, 185, 129, 0.38),
+     0 0 0 10px rgba(16, 185, 129, 0.15);
+ }
+
+ @keyframes sheenSweep {
+   0% { transform: translateX(-120%) rotate(25deg); }
+   100% { transform: translateX(140%) rotate(25deg); }
+ }
+ .send-medallion-sheen {
+   position: absolute;
+   inset: -20%;
+   background: linear-gradient(90deg, transparent 0%, rgba(167, 139, 250, 0.24) 50%, transparent 100%);
+   opacity: 0;
+   pointer-events: none;
+ }
+ .send-overlay.phase-signing .send-medallion-sheen {
+   opacity: 1;
+   animation: sheenSweep 1.1s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+ }
+
+ .send-icon-layer {
+   position: absolute;
+   inset: 0;
+   display: flex;
+   align-items: center;
+   justify-content: center;
+   transition:
+     opacity 0.32s ease,
+     transform 0.48s cubic-bezier(0.34, 1.56, 0.64, 1);
+ }
+
+ /* 3D Eclipse WebGL Layer inside the Center Medallion */
+ .send-eclipse-layer {
+   opacity: 0;
+   transform: scale(0.45) rotate(-32deg);
+   transition:
+     opacity 0.28s ease,
+     transform 0.48s cubic-bezier(0.22, 1, 0.36, 1);
+ }
+ .send-overlay.phase-signing .send-eclipse-layer,
+ .send-overlay.phase-flight .send-eclipse-layer {
+   opacity: 1;
+   transform: scale(1) rotate(0deg);
+ }
+ .send-overlay.phase-complete .send-eclipse-layer {
+   opacity: 0;
+   transform: translate(32px, -32px) scale(0.42) rotate(28deg);
+   transition:
+     opacity 0.22s ease,
+     transform 0.36s cubic-bezier(0.4, 0, 1, 1);
+ }
+
+ /* Crisp White Checkmark Draw (Follows after the 3D Eclipse exits) */
+ .send-check-icon {
+   opacity: 0;
+   transform: scale(0.68);
+ }
+ .send-overlay.phase-complete .send-check-icon {
+   opacity: 1;
+   transform: scale(1);
+   transition-delay: 0.14s;
+ }
+ .send-check-path {
+   stroke-dasharray: 38;
+   stroke-dashoffset: 38;
+   transition: stroke-dashoffset 0.48s cubic-bezier(0.22, 1, 0.36, 1) 0.18s;
+ }
+ .send-overlay.phase-complete .send-check-path {
+   stroke-dashoffset: 0;
+ }
+
+ /* A failed send keeps the medallion but never draws the check or the burst. */
+ .send-overlay.send-failed .send-check-icon {
+   opacity: 0;
+ }
+ .send-overlay.send-failed .send-burst-dot {
+   display: none;
+ }
+ .send-overlay.send-failed .send-medallion {
+   box-shadow: 0 0 0 1px rgba(244, 63, 94, 0.3), 0 10px 30px rgba(244, 63, 94, 0.18);
+ }
+ .send-overlay.send-failed .send-eclipse-layer {
+   opacity: 1;
+   transform: scale(1) rotate(0deg);
+ }
+
+ @keyframes burstSparkOut {
+   0% {
+     transform: translate(-50%, -50%) scale(0.4);
+     opacity: 0;
+   }
+   25% {
+     opacity: 1;
+   }
+   100% {
+     transform: translate(calc(-50% + var(--bx)), calc(-50% + var(--by))) scale(0);
+     opacity: 0;
+   }
+ }
+ .send-burst-dot {
+   position: absolute;
+   left: 50%;
+   top: 50%;
+   width: 6px;
+   height: 6px;
+   border-radius: 9999px;
+   opacity: 0;
+   pointer-events: none;
+ }
+ .send-overlay.phase-complete .send-burst-dot-1 { background: #10B981; --bx: -54px; --by: -48px; animation: burstSparkOut 0.85s cubic-bezier(0.16, 1, 0.3, 1) 0.1s forwards; }
+ .send-overlay.phase-complete .send-burst-dot-2 { background: #A78BFA; --bx: 58px;  --by: -42px; animation: burstSparkOut 0.85s cubic-bezier(0.16, 1, 0.3, 1) 0.14s forwards; }
+ .send-overlay.phase-complete .send-burst-dot-3 { background: #38BDF8; --bx: -60px; --by: 38px;  animation: burstSparkOut 0.85s cubic-bezier(0.16, 1, 0.3, 1) 0.12s forwards; }
+ .send-overlay.phase-complete .send-burst-dot-4 { background: #34D399; --bx: 52px;  --by: 46px;  animation: burstSparkOut 0.85s cubic-bezier(0.16, 1, 0.3, 1) 0.16s forwards; }
+ .send-overlay.phase-complete .send-burst-dot-5 { background: #FBBF24; --bx: 0px;   --by: -68px; animation: burstSparkOut 0.85s cubic-bezier(0.16, 1, 0.3, 1) 0.18s forwards; }
+
+ .send-step-pill {
+   transition: all 0.32s cubic-bezier(0.22, 1, 0.36, 1);
+ }
+
+ /* ===================================================================== */
+ /* .VANTA HANDLE CLAIM ANIMATIONS & GAMIFIED EXPERIENCE */
+ /* ===================================================================== */
+ @keyframes badgeShimmer {
+ 0% { background-position: -150% 0; }
+ 100% { background-position: 150% 0; }
+ }
+ .vanta-claimed-pill {
+ background: linear-gradient(110deg, rgba(124, 58, 237, 0.14) 20%, rgba(167, 139, 250, 0.34) 50%, rgba(124, 58, 237, 0.14) 80%);
+ background-size: 200% 100%;
+ animation: badgeShimmer 3.2s ease-in-out infinite;
+ }
+
+ @keyframes claimCardGlow {
+ 0%, 100% { box-shadow: 0 0 0 1px rgba(139, 124, 246, 0.22), 0 8px 24px rgba(124, 58, 237, 0.08); }
+ 50% { box-shadow: 0 0 0 1px rgba(139, 124, 246, 0.45), 0 12px 30px rgba(124, 58, 237, 0.18); }
+ }
+ .vanta-claim-banner {
+ animation: claimCardGlow 3.6s ease-in-out infinite;
+ }
+
+ @keyframes popSpring {
+ 0% { transform: scale(0.78); opacity: 0; }
+ 65% { transform: scale(1.06); opacity: 1; }
+ 100% { transform: scale(1); opacity: 1; }
+ }
+ .pop-spring {
+ animation: popSpring 0.48s cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
+ }
+
+ @keyframes claimOrbitSpin {
+ 0% { transform: rotate(0deg); }
+ 100% { transform: rotate(360deg); }
+ }
+ .claim-spinner {
+ animation: claimOrbitSpin 0.9s linear infinite;
+ }
+
+ @keyframes confettiBurst {
+ 0% { transform: translate(0, 0) scale(1) rotate(0deg); opacity: 1; }
+ 100% { transform: translate(var(--tx), var(--ty)) scale(0.35) rotate(var(--rot)); opacity: 0; }
+ }
+ .claim-spark {
+ position: absolute;
+ width: 7px;
+ height: 7px;
+ border-radius: 9999px;
+ pointer-events: none;
+ animation: confettiBurst 0.85s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+ }
+
+ @keyframes handleLockIn {
+ 0% { letter-spacing: 0.04em; opacity: 0.4; transform: translateY(4px); }
+ 100% { letter-spacing: -0.015em; opacity: 1; transform: translateY(0); }
+ }
+ .handle-lock-in {
+ animation: handleLockIn 0.42s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+ }
+
+ /* ===================================================================== */
+ /* LAYERED INCOMING SWEEP PILL OVER VAULT STRIP + MICROANIMATIONS */
+ /* ===================================================================== */
+ @keyframes sweepPulseRing {
+ 0% { transform: scale(0.92); opacity: 0.75; }
+ 70% { transform: scale(1.42); opacity: 0; }
+ 100% { transform: scale(1.42); opacity: 0; }
+ }
+ .sweep-beacon-ring {
+ position: absolute;
+ inset: 0;
+ border-radius: 9999px;
+ border: 1.5px solid #34D399;
+ animation: sweepPulseRing 2.1s cubic-bezier(0.16, 1, 0.3, 1) infinite;
+ pointer-events: none;
+ }
+
+ @keyframes sweepShimmerBorder {
+ 0%, 100% {
+ box-shadow: 0 8px 24px rgba(16, 185, 129, 0.12), inset 0 0 0 1px rgba(52, 211, 153, 0.36);
+ }
+ 50% {
+ box-shadow: 0 10px 28px rgba(139, 124, 246, 0.18), inset 0 0 0 1px rgba(167, 139, 250, 0.55);
+ }
+ }
+
+ .vault-slot-shell {
+ position: relative;
+ height: 68px;
+ width: 100%;
+ }
+
+ .vault-base-layer {
+ transition: transform 0.42s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.35s ease, filter 0.35s ease;
+ }
+ .vault-slot-shell.has-incoming .vault-base-layer {
+ transform: scale(0.965);
+ opacity: 0.25;
+ filter: blur(2px);
+ pointer-events: none;
+ }
+
+ .incoming-sweep-layer {
+ position: absolute;
+ inset: 0;
+ border-radius: 9999px;
+ background: var(--card);
+ border: 1px solid rgba(52, 211, 153, 0.35);
+ animation: sweepShimmerBorder 3s ease-in-out infinite;
+ display: flex;
+ align-items: center;
+ justify-content: space-between;
+ padding: 0 10px 0 12px;
+ transform: translateY(0) scale(1);
+ opacity: 1;
+ transition:
+ transform 0.46s cubic-bezier(0.34, 1.56, 0.64, 1),
+ opacity 0.32s ease;
+ z-index: 15;
+ }
+
+ .incoming-sweep-layer.is-hidden {
+ opacity: 0;
+ transform: translateY(8px) scale(0.95);
+ pointer-events: none;
+ }
+
+ .incoming-sweep-layer.is-sweeping-up {
+ opacity: 0;
+ transform: translateY(-42px) scale(0.84);
+ transition:
+ transform 0.48s cubic-bezier(0.22, 1, 0.36, 1),
+ opacity 0.36s ease 0.08s;
+ pointer-events: none;
+ }
+
+ @keyframes balanceFloatDelta {
+ 0% { opacity: 0; transform: translate(-50%, 8px) scale(0.88); }
+ 22% { opacity: 1; transform: translate(-50%, 0px) scale(1); }
+ 78% { opacity: 1; transform: translate(-50%, -6px) scale(1); }
+ 100% { opacity: 0; transform: translate(-50%, -14px) scale(0.94); }
+ }
+ .balance-delta-chip {
+ position: absolute;
+ left: 50%;
+ top: -22px;
+ transform: translateX(-50%);
+ pointer-events: none;
+ animation: balanceFloatDelta 1.45s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+ }
+
+ /* Placeholder for a balance that is still being read. The text is empty so
+    a screen reader does not announce a made-up zero; the shimmer is purely
+    visual. */
+ .balance-skeleton {
+ display: inline-block;
+ min-width: 4.5em;
+ color: transparent !important;
+ background: linear-gradient(90deg, var(--surface-2) 25%, var(--surface-3) 37%, var(--surface-2) 63%);
+ background-size: 400% 100%;
+ border-radius: 8px;
+ animation: balanceShimmer 1.4s ease infinite;
+ }
+ @keyframes balanceShimmer {
+ 0% { background-position: 100% 0; }
+ 100% { background-position: 0 0; }
+ }
+ @media (prefers-reduced-motion: reduce) {
+ .balance-skeleton { animation: none; }
+ }
+
+ @keyframes heroBalanceGlow {
+ 0% { color: var(--ink-1); transform: scale(1); }
+ 35% { color: #10B981; transform: scale(1.035); }
+ 100% { color: var(--ink-1); transform: scale(1); }
+ }
+ .balance-pulse-green {
+ animation: heroBalanceGlow 0.85s cubic-bezier(0.22, 1, 0.36, 1);
+ }
+
+ @keyframes sweepSpin {
+ to { transform: rotate(360deg); }
+ }
+ .sweep-btn-spinner {
+ animation: sweepSpin 0.7s linear infinite;
+ }
