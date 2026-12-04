@@ -155,6 +155,11 @@ fun WebShellScreen() {
                 settings.javaScriptEnabled = true
                 settings.domStorageEnabled = true
                 settings.databaseEnabled = true
+                // Served by WebViewAssetLoader over https, so the shell never
+                // reads file:// or content://. Leaving both on only widens what
+                // an injected page could reach.
+                settings.allowFileAccess = false
+                settings.allowContentAccess = false
                 settings.loadWithOverviewMode = false
                 settings.useWideViewPort = false
                 // Never allow a page loaded over https to pull http subresources.
@@ -165,7 +170,7 @@ fun WebShellScreen() {
                 settings.displayZoomControls = false
                 settings.setSupportZoom(false)
                 overScrollMode = android.view.View.OVER_SCROLL_NEVER
-                settings.javaScriptCanOpenWindowsAutomatically = true
+                settings.javaScriptCanOpenWindowsAutomatically = false
                 settings.setSupportMultipleWindows(true)
                 settings.offscreenPreRaster = true
 
@@ -180,7 +185,7 @@ fun WebShellScreen() {
                     Log.i(TAG, "UA verify:   ${settings.userAgentString}")
                 }
 
-                CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
+                CookieManager.getInstance().setAcceptThirdPartyCookies(this, false)
 
                 // Marshal to the UI thread: the bridge call arrives on a WebView
                 // background thread, but `pullToRefreshEnabled` is Compose state.
