@@ -134,6 +134,9 @@ export async function recordTransaction(row) {
        slot           = coalesce(excluded.slot, transactions.slot),
        confirmed_at   = case when excluded.status = 'confirmed' then now()
                              else transactions.confirmed_at end
+     where excluded.flow_source = 'relayer'
+        or transactions.primary_actor = excluded.primary_actor
+        or excluded.primary_actor = any(transactions.actors)
      returning id`,
     [
       signature, status, error, flow, flowSource, relayerFeePayer,
@@ -144,15 +147,16 @@ export async function recordTransaction(row) {
   return rows[0]?.id ?? null
 }
 
-export async function markConfirmed(signature, { slot = null, blockTime = null } = {}) {
+export async function markConfirmed(signature, { slot = null, blockTime = null, actor }) {
   const pool = getPool()
   if (!pool) return
   await pool.query(
     `update transactions
         set status = 'confirmed', confirmed_at = now(),
             slot = coalesce($2, slot), block_time = coalesce($3, block_time)
-      where signature = $1`,
-    [signature, slot, blockTime],
+      where signature = $1
+        and (primary_actor = $4 or $4 = any(actors))`,
+    [signature, slot, blockTime, actor],
   )
 }
 
@@ -161,12 +165,14 @@ export async function markConfirmed(signature, { slot = null, blockTime = null }
  * the flag the receipt UI keys off: a Shadow row that is not verified_on_chain
  * must never be presented with the same confidence as a Shield.
  */
-export async function setVerifiedOnChain(signature, verified) {
+export async function setVerifiedOnChain(signature, verified, actor) {
   const pool = getPool()
   if (!pool) return
-  await pool.query('update transactions set verified_on_chain = $2 where signature = $1', [
-    signature, Boolean(verified),
-  ])
+  await pool.query(
+    `update transactions set verified_on_chain = $2
+      where signature = $1 and (primary_actor = $3 or $3 = any(actors))`,
+    [signature, Boolean(verified), actor],
+  )
 }
 
 export async function markFailed(signature, error) {
