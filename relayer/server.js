@@ -701,7 +701,10 @@ app.get('/names/owned/:address', async (req, res) => {
 app.post('/names/claim', async (req, res) => {
   if (!db.isEnabled()) return res.status(503).json({ ok: false, error: 'Name registry is not configured' })
   try {
-    const { name: rawName, ownerAddress, signature, claimSignature, skrPaid } = req.body ?? {}
+    // claim_signature and skr_paid exist for a paid-handle tier that was never
+    // built. Until something verifies a payment, the request body is not a
+    // source of provenance, so neither field is read.
+    const { name: rawName, ownerAddress, signature } = req.body ?? {}
     if (!ownerAddress) return res.status(400).json({ ok: false, error: 'Missing ownerAddress' })
 
     const problem = db.describeNameProblem(rawName)
@@ -731,7 +734,7 @@ app.post('/names/claim', async (req, res) => {
       return res.status(401).json({ ok: false, error: 'Proof signature does not match ownerAddress' })
     }
 
-    const result = await db.claimName({ name, ownerAddress, claimSignature, skrPaid })
+    const result = await db.claimName({ name, ownerAddress })
     if (!result.ok) return res.status(409).json({ ok: false, error: result.error, code: result.code })
 
     console.log(`  ⟡ claimed @${name}.vanta for ${ownerAddress.slice(0, 8)}…`)

@@ -85,7 +85,10 @@ CREATE TABLE IF NOT EXISTS vanta_names (
   owner_address   text        NOT NULL UNIQUE,
   created_at      timestamptz NOT NULL DEFAULT now(),
 
-  -- Provenance: which tx paid for it, and how much.
+  -- Placeholders for a paid-handle tier that was never built (SKR / Seeker
+  -- Genesis). Nothing verifies a payment, so nothing writes these; they stay
+  -- null. Fill them from a verified payment if the tier is built, drop them if
+  -- it is abandoned.
   claim_signature text,
   skr_paid        numeric(30, 9),
   sumsub_verified boolean     NOT NULL DEFAULT false,
