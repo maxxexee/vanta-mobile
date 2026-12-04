@@ -521,7 +521,7 @@
  <div class="text-[11px] font-medium text-[var(--ink-2)]">.vanta name</div>
  <div class="text-[14px] font-semibold text-[var(--accent-text)] truncate">${escapeText(claimedHandle)}</div>
  </div>
- <button onclick="copyTextValue('${escapeText(claimedHandle)}', '.vanta name copied')" class="h-[34px] px-3.5 rounded-full bg-[var(--card)] border border-[var(--hairline)] text-[12px] font-semibold text-[var(--ink-1)] shrink-0 tap-scale">
+ <button onclick="copyTextValue(this.dataset.copy, '.vanta name copied')" data-copy="${escapeText(claimedHandle)}" class="h-[34px] px-3.5 rounded-full bg-[var(--card)] border border-[var(--hairline)] text-[12px] font-semibold text-[var(--ink-1)] shrink-0 tap-scale">
  Copy
  </button>
  </div>
@@ -605,7 +605,7 @@
  </span>
  </div>
  <div class="mt-3 grid grid-cols-2 gap-2">
- <button onclick="copyTextValue('${escapeText(activeClaimed)}', 'Handle copied')" class="h-[38px] rounded-full bg-[var(--card)] border border-[var(--hairline)] text-[12.5px] font-semibold text-[var(--ink-1)] flex items-center justify-center gap-1.5 tap-scale">
+ <button onclick="copyTextValue(this.dataset.copy, 'Handle copied')" data-copy="${escapeText(activeClaimed)}" class="h-[38px] rounded-full bg-[var(--card)] border border-[var(--hairline)] text-[12.5px] font-semibold text-[var(--ink-1)] flex items-center justify-center gap-1.5 tap-scale">
  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
  <rect x="9" y="9" width="13" height="13" rx="2"></rect>
  <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
@@ -804,7 +804,7 @@
  return `
  <button
  type="button"
- onmousedown="selectLazyRecipient('${val.replace(/'/g, "\\'")}')"                class="w-full px-3 py-2 rounded-[14px] hover:bg-[var(--surface-2)] flex items-center justify-between gap-2 text-left transition-colors tap-scale"
+ data-recipient="${escapeText(val)}" onmousedown="selectLazyRecipient(this.dataset.recipient)"                class="w-full px-3 py-2 rounded-[14px] hover:bg-[var(--surface-2)] flex items-center justify-between gap-2 text-left transition-colors tap-scale"
  >
  <div class="flex items-center gap-2.5 min-w-0">
  <span class="w-6 h-6 rounded-full text-[10px] font-bold flex items-center justify-center shrink-0" style="background:${c.color}; color:${c.text};">
@@ -917,7 +917,7 @@
  const isSelected = walletState.lazySend.recipient.trim().toLowerCase() === val.toLowerCase();
  return `
  <button
- onclick="selectLazyRecipient('${val.replace(/'/g, "\\'")}')"
+ data-recipient="${escapeText(val)}" onclick="selectLazyRecipient(this.dataset.recipient)"
  class="flex items-center gap-1.5 px-2.5 py-1 rounded-full transition-all tap-scale shrink-0 ${
  isSelected
  ? 'bg-[var(--solid)] text-[var(--on-solid)]'
@@ -4468,7 +4468,7 @@ function announceInboundNotes() {
  </div>
 
  <div class="mt-5 w-full grid grid-cols-2 gap-2.5">
- <button type="button" onclick="copyTextValue('${escapeText(claimedHandle)}', 'Handle copied')" class="h-[46px] rounded-full bg-[var(--surface-2)] hover:bg-[var(--surface-hover)] border border-[var(--hairline)] text-[13.5px] font-semibold text-[var(--ink-1)] tap-scale">
+ <button type="button" onclick="copyTextValue(this.dataset.copy, 'Handle copied')" data-copy="${escapeText(claimedHandle)}" class="h-[46px] rounded-full bg-[var(--surface-2)] hover:bg-[var(--surface-hover)] border border-[var(--hairline)] text-[13.5px] font-semibold text-[var(--ink-1)] tap-scale">
  Copy handle
  </button>
  <button type="button" onclick="closeSheet()" class="h-[46px] rounded-full bg-[var(--solid)] text-[var(--on-solid)] text-[13.5px] font-semibold tap-scale">
