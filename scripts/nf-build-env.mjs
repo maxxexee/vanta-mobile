@@ -13,7 +13,6 @@
  * Secrets are written straight to files (mode 600) — never to stdout.
  */
 import { readFileSync, writeFileSync, existsSync } from 'node:fs'
-import { randomBytes } from 'node:crypto'
 import { join, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -40,9 +39,6 @@ if (!Array.isArray(secretArr) || secretArr.length !== 64) {
   throw new Error('keypair file is not a 64-byte secret-key array')
 }
 
-// ── Generate the relayer shared token once, reuse if already set locally ──
-const token = local.VITE_RELAYER_TOKEN || randomBytes(32).toString('hex')
-
 const PUBLIC_URL = 'https://p01--vanta-mobile--9ymc8tqmdxvj.code.run'
 const PUBLIC_FAUCET_URL = 'https://p01--vanta-faucet--9ymc8tqmdxvj.code.run'
 
@@ -54,7 +50,6 @@ const runtimeEnvironment = {
   RELAYER_TRUST_PROXY: '1',
   CORS_ORIGINS:
     'https://appassets.androidplatform.net,https://vanta-mobile.xyz,https://www.vanta-mobile.xyz',
-  RELAYER_TOKEN: token,
   RELAYER_KEYPAIR: JSON.stringify(secretArr),
   DATABASE_URL: local.DATABASE_URL,
   SOLANA_RPC_URL: `https://devnet.helius-rpc.com/?api-key=${local.VITE_HELIUS_API_KEY}`,
@@ -70,9 +65,7 @@ function setVar(text, key, value) {
   return re.test(text) ? text.replace(re, `${key}=${value}`) : text.trimEnd() + `\n${key}=${value}\n`
 }
 next = setVar(next, 'VITE_RELAYER_URL', PUBLIC_URL)
-next = setVar(next, 'VITE_RELAYER_TOKEN', token)
 next = setVar(next, 'VITE_FAUCET_URL', PUBLIC_FAUCET_URL)
 writeFileSync(join(root, '.env.local'), next, { mode: 0o600 })
 console.log('VITE_RELAYER_URL ->', PUBLIC_URL)
-console.log('VITE_RELAYER_TOKEN -> set (len ' + token.length + ')')
 console.log('VITE_FAUCET_URL  ->', PUBLIC_FAUCET_URL)

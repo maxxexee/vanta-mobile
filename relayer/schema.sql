@@ -52,8 +52,8 @@ CREATE TABLE IF NOT EXISTS transactions (
 -- AUDIT-2026-09-27 C2. `amount_atomic` and `counterparty` were written by
 -- POST /tx/report (the amounts and recipients of Shadow/Ghost sends — exactly
 -- what the shielded pool hides) and by POST /fund. Rows are keyed by an
--- identity address and were readable by anyone holding the RELAYER_TOKEN that
--- ships inside the APK, so unzipping the app handed over the graph the product
+-- identity address and were readable by anyone holding the shared token that
+-- shipped inside the APK, so unzipping the app handed over the graph the product
 -- is built to hide.
 --
 -- The client no longer sends them and the relayer no longer accepts them; these

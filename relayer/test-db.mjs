@@ -10,10 +10,10 @@
  * stores no amount and no counterparty.
  *
  * Usage:
- *   RELAYER_PORT=3999 RELAYER_TOKEN=testtoken node relayer/server.js &
- *   TEST_TOKEN=testtoken node relayer/test-db.mjs
+ *   RELAYER_PORT=3999 node relayer/server.js &
+ *   node relayer/test-db.mjs
  *
- * Env: TEST_URL (default http://127.0.0.1:3999), TEST_TOKEN (default testtoken)
+ * Env: TEST_URL (default http://127.0.0.1:3999)
  */
 import { Keypair } from '@solana/web3.js'
 import { Pool } from 'pg'
@@ -32,7 +32,6 @@ for (const file of [join(__dirname, '.env'), join(__dirname, '..', '.env.local')
 }
 
 const BASE = process.env.TEST_URL || 'http://127.0.0.1:3999'
-const TOKEN = process.env.TEST_TOKEN || 'testtoken'
 
 const B58 = '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz'
 function b58encode(bytes) {
@@ -66,7 +65,7 @@ function signEd25519(seed32, message) {
   return Buffer.from(crypto.sign(null, Buffer.from(message), key))
 }
 
-const auth = { 'Content-Type': 'application/json', 'x-vanta-token': TOKEN }
+const auth = { 'Content-Type': 'application/json' }
 const get = async (p, withAuth = true) => {
   const r = await fetch(BASE + p, withAuth ? { headers: auth } : undefined)
   return { status: r.status, body: await r.json().catch(() => null) }
@@ -236,7 +235,7 @@ async function main() {
   const unauth = await get(`/tx/${ownerAddr}`, false)
   check('unsigned history read refused (401)', unauth.status === 401)
   const tokenOnly = await get(`/tx/${ownerAddr}`)
-  check('shared token does not unlock history (401)', tokenOnly.status === 401)
+  check('no proof does not unlock history (401)', tokenOnly.status === 401)
 
   const stale = await get(signedReadPath(ownerAddr, readQuery(ownerAddr, ownerSeed, Date.now() - 10 * 60 * 1000)))
   check('stale proof refused (401)', stale.status === 401)
