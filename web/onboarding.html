@@ -366,8 +366,18 @@
 
         </div>
 
+        <!-- A wallet this device already holds. The blank welcome screen used
+             to hide it, so onboarding could create a second wallet over a
+             funded one. Shown only when a slot exists. -->
+        <div id="deviceWallet" class="hidden w-full mt-4 rounded-[22px] border border-[var(--hairline)] bg-[var(--card)] p-4 text-left">
+          <div class="text-[11.5px] font-medium uppercase tracking-[0.08em] text-[var(--ink-2)]">On this device</div>
+          <div id="deviceWalletAddr" class="mt-1.5 text-[15.5px] font-semibold text-[var(--ink-1)] truncate">…</div>
+          <div id="deviceWalletNote" class="mt-1 text-[12px] leading-snug text-[var(--ink-2)]"></div>
+          <button type="button" onclick="useDeviceWallet()" class="mt-3 w-full h-[48px] rounded-full bg-[var(--solid)] text-[var(--on-solid)] text-[14px] font-semibold tap-scale">Continue with this wallet</button>
+        </div>
+
         <!-- Primary & Secondary Actions -->
-        <div class="pt-4 flex flex-col items-center gap-2.5">
+        <div id="welcomeActions" class="pt-4 flex flex-col items-center gap-2.5">
           <button type="button" onclick="goToStep(2)"
             class="w-full h-[56px] rounded-full vanta-violet-cta text-[15.5px] font-semibold tracking-[-0.01em] flex items-center justify-center gap-2 tap-scale cursor-pointer">
             <span>Get Started</span>
@@ -632,6 +642,16 @@
       console.error('[vanta] the key module did not load:', err);
     }
     window.dispatchEvent(new Event('vanta-identity-ready'));
+    // A wallet this device already holds lives in these slots. Loaded here
+    // because a dynamic import in the classic script is copied through
+    // untouched by Vite and its module specifiers would not resolve.
+    try {
+      window.vantaWalletStore = await import('./core/walletStore.js');
+    } catch (err) {
+      window.vantaWalletStoreError = err;
+      console.error('[vanta] the wallet slot module did not load:', err);
+    }
+    window.dispatchEvent(new Event('vanta-wallets-ready'));
     // The name only exists once the registry has it, so onboarding has to talk
     // to the same client the wallet does. Loaded separately: a registry outage
     // must not take the key module down with it.
@@ -1347,6 +1367,79 @@
 
       const chipOf = (address) =>
         address && address.length > 12 ? `${address.slice(0, 4)}…${address.slice(-4)}` : address || '';
+
+      // -------------------------------------------------------------------
+      // 4b. A WALLET THIS DEVICE ALREADY HOLDS (switch-back)
+      // -------------------------------------------------------------------
+      // Onboarding used to open blank even when a wallet sat in a slot: create
+      // and import were the only ways in, and creating a wallet replaced the
+      // funded one. The slots are read first, and the screen offers what is
+      // already held instead.
+      function readDeviceWallet() {
+        const store = window.vantaWalletStore;
+        if (!store) return null;
+        try {
+          const slots = store.readSlots();
+          const wallet = slots.wallet || slots.sessionWallet || slots.deviceWallet;
+          if (!wallet?.publicKey) return null;
+          const active = slots.wallet?.publicKey === wallet.publicKey;
+          const mode = active ? 'active' : wallet === slots.deviceWallet ? 'device' : 'session';
+          return { wallet, active, mode };
+        } catch (err) {
+          console.warn('[vanta] could not read the wallet slots:', err?.message || err);
+          return null;
+        }
+      }
+
+      function paintDeviceWallet() {
+        const held = readDeviceWallet();
+        if (!held) return;
+        const panel = document.getElementById('deviceWallet');
+        const addr = document.getElementById('deviceWalletAddr');
+        const note = document.getElementById('deviceWalletNote');
+        const actions = document.getElementById('welcomeActions');
+        if (!panel || !addr || !note) return;
+
+        const label = held.wallet.mwa ? 'device wallet' : 'in-app wallet';
+        addr.textContent = `${chipOf(held.wallet.publicKey)} · ${label}`;
+        note.textContent = held.active
+          ? 'This device already holds this wallet. Continue without creating another one.'
+          : 'This device holds this wallet, and is currently using a different one.';
+        panel.dataset.mode = held.mode;
+        panel.querySelector('button').textContent = held.active
+          ? 'Continue with this wallet'
+          : 'Switch back to this wallet';
+        panel.classList.remove('hidden');
+        actions?.classList.add('hidden');
+      }
+
+      window.useDeviceWallet = function () {
+        const mode = document.getElementById('deviceWallet')?.dataset.mode;
+        const store = window.vantaWalletStore;
+        try {
+          // Switching moves the pointer; it never deletes the wallet that was
+          // active, which is what makes the move reversible.
+          if (mode && mode !== 'active' && store) store.activateSlot(mode);
+        } catch (err) {
+          console.warn('[vanta] could not switch the active wallet:', err?.message || err);
+        }
+        try {
+          // Not a handle: a wallet with no name yet is offered the claim in the
+          // wallet itself. This only records that onboarding is done.
+          if (!localStorage.getItem('vanta-onboarded')) localStorage.setItem('vanta-onboarded', 'existing');
+        } catch (err) {
+          /* private-mode storage: the wallet still opens */
+        }
+        window.location.replace('./index.html');
+      };
+
+      document.addEventListener('DOMContentLoaded', function () {
+        try {
+          paintDeviceWallet();
+        } catch (err) {
+          console.warn('[vanta] could not show the wallet on this device:', err?.message || err);
+        }
+      }, { once: true });
 
       // Resolves once the bridge script above has loaded (or failed to load) the
       // key module. Rejection is a real error the caller shows, not a hang.
