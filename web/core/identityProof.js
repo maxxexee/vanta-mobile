@@ -1,7 +1,7 @@
 // ── Proving ownership of an on-device key to the relayer ─────────────────────
 //
 // Why this exists (AUDIT-2026-09-27 C1/C2): the relayer history endpoints were
-// gated by `RELAYER_TOKEN`, which is compiled into the client bundle. Anyone who
+// gated by a shared token, which was compiled into the client bundle. Anyone who
 // unzipped the public APK could read a history row's recipient and exact amount
 // by feeding that address into `GET /tx/:address`. The relayer stored the only
 // copy of the payment graph the shielded pool hides, behind a key that shipped
