@@ -118,7 +118,7 @@ So a v2 receipt says, on the receipt and in the "What leaks" sheet:
 - and the ring auditor can still open the transfer.
 
 The Shield leg is unchanged: the funding wallet and amount are public, on purpose.
-None of this is "anonymous", and `src/lib/honesty.js` is the single place the copy
+None of this is "anonymous". The receipt copy in the shell is where that wording
 lives.
 
 ## Enabling it

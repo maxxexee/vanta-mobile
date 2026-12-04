@@ -28,3 +28,10 @@ These were real against shared dependencies, and they are still true:
 The one limitation this app has is written down in the root README: the shielded
 spend key lives in the web shell's `localStorage`, because the in-app prover
 reads it. It is not an audit finding, and no report here claims otherwise.
+
+## Deferred hardening
+
+- **Content-Security-Policy.** A policy worth having needs `script-src 'self'`,
+  which means removing the inline handlers and the inline boot scripts first. A
+  policy added now would need `'unsafe-inline'` and would not stop the injection
+  class it is supposed to stop. Revisit with that refactor.
