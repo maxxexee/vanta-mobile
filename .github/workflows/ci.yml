@@ -35,3 +35,41 @@ jobs:
       # The app build, not a site build: the marketing site and its deploy live
       # in their own repository now, so this repo cannot publish one.
       - run: pnpm build
+
+  # The site repository (`maxxexee/vanta-site`) serves this wallet under `app/`
+  # but cannot build it. The handover is a rolling release asset: the site build
+  # downloads `vanta-web-dist.tgz` from the `web-build` release, so the URL is
+  # stable and the wallet on the site is whatever main last built.
+  publish-web:
+    needs: check
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11.21.0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+
+      - name: Publish the built shell
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          tar -czf vanta-web-dist.tgz -C dist .
+          gh release view web-build >/dev/null 2>&1 ||
+            gh release create web-build \
+              --title "Web shell build" \
+              --notes "Rolling build of dist/. The site downloads it into app/." \
+              --latest=false
+          gh release upload web-build vanta-web-dist.tgz --clobber
