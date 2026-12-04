@@ -304,7 +304,15 @@ function isBase58Signature(text) {
 
 // ── Express ───────────────────────────────────────────────────────
 const app = express()
-app.set('trust proxy', 1)
+// On Fly the forwarded header is set by its proxy, one hop in front. Anywhere
+// the port is reachable directly the caller sets that header, and every value
+// they invent starts a fresh per-IP rate-limit bucket. Deployments behind a
+// proxy set RELAYER_TRUST_PROXY to the real hop count; the default trusts none.
+const trustProxyHops = Number(process.env.RELAYER_TRUST_PROXY ?? 0)
+app.set(
+  'trust proxy',
+  Number.isInteger(trustProxyHops) && trustProxyHops >= 0 ? trustProxyHops : 0,
+)
 
 const origins = (process.env.CORS_ORIGINS || '')
   .split(',')

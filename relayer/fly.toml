@@ -25,6 +25,9 @@ primary_region = "iad"
 [env]
   RELAYER_PORT = "3001"
   NODE_ENV = "production"
+  # One hop: Fly's proxy. Without it Express reads the caller's own
+  # X-Forwarded-For, and every spoofed value gets its own rate-limit bucket.
+  RELAYER_TRUST_PROXY = "1"
   # The bundled APK origin plus the landing site, which POSTs /waitlist from the
   # browser. The landing origin was missing here, so the preflight was rejected
   # and every signup failed with "No 'Access-Control-Allow-Origin' header".
