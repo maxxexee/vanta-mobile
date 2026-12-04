@@ -344,6 +344,18 @@ app.use(express.json({ limit: '256kb' }))
 
 app.get('/healthz', (req, res) => res.json({ ok: true }))
 
+/**
+ * A 500 the caller can read.
+ *
+ * The detail goes to the server log, never into the response: Postgres and RPC
+ * errors name hosts, users and internals, and these routes answer anyone.
+ * `/status` needs no proof at all.
+ */
+function serverError(res, context, err) {
+  console.error(`${context} error:`, err?.message ?? err)
+  return res.status(500).json({ ok: false, error: 'Internal error' })
+}
+
 app.get('/status', async (req, res) => {
   try {
     const balance = await connection.getBalance(relayerKeypair.publicKey)
@@ -351,7 +363,8 @@ app.get('/status', async (req, res) => {
     try {
       database = await db.health()
     } catch (err) {
-      database = { configured: true, ok: false, error: err.message }
+      console.error('status database error:', err.message)
+      database = { configured: true, ok: false }
     }
     res.json({
       ok: true,
@@ -361,7 +374,7 @@ app.get('/status', async (req, res) => {
       database,
     })
   } catch (err) {
-    res.status(500).json({ ok: false, error: err.message })
+    return serverError(res, 'status', err)
   }
 })
 
@@ -510,8 +523,7 @@ app.post('/relay', async (req, res) => {
 
     res.json({ ok: true, signature: txid, actors, flow: touchedPrograms.includes(REGISTRY_PROGRAM) ? 'register' : 'shield' })
   } catch (err) {
-    console.error('Relay error:', err.message)
-    res.status(500).json({ ok: false, error: err.message })
+    return serverError(res, 'relay', err)
   }
 })
 
@@ -591,7 +603,7 @@ app.get('/tx/:address', async (req, res) => {
     const transactions = await db.listTransactions(address, { limit: req.query.limit })
     res.json({ ok: true, configured: true, count: transactions.length, transactions })
   } catch (err) {
-    res.status(500).json({ ok: false, error: err.message })
+    return serverError(res, 'tx history', err)
   }
 })
 
@@ -687,8 +699,7 @@ app.post('/tx/report', async (req, res) => {
 
     res.json({ ok: true, stored: true, verified_on_chain: verified })
   } catch (err) {
-    console.error('tx/report error:', err.message)
-    res.status(500).json({ ok: false, error: err.message })
+    return serverError(res, 'tx report', err)
   }
 })
 
@@ -707,7 +718,7 @@ app.get('/names/:name', async (req, res) => {
     if (!record) return res.json({ ok: true, found: false, name: `${name}.vanta` })
     res.json({ ok: true, found: true, name: `${record.name}.vanta`, address: record.owner_address })
   } catch (err) {
-    res.status(500).json({ ok: false, error: err.message })
+    return serverError(res, 'name resolve', err)
   }
 })
 
@@ -720,7 +731,7 @@ app.get('/names/available/:name', async (req, res) => {
     const status = await db.nameAvailability(name)
     res.json({ ok: true, ...status, handle: `${name}.vanta` })
   } catch (err) {
-    res.status(500).json({ ok: false, error: err.message })
+    return serverError(res, 'name availability', err)
   }
 })
 
@@ -730,7 +741,7 @@ app.get('/names/owned/:address', async (req, res) => {
     const names = await db.namesByOwner(req.params.address)
     res.json({ ok: true, names: names.map((n) => ({ ...n, handle: `${n.name}.vanta` })) })
   } catch (err) {
-    res.status(500).json({ ok: false, error: err.message })
+    return serverError(res, 'names by owner', err)
   }
 })
 
@@ -766,7 +777,8 @@ app.post('/names/claim', async (req, res) => {
       publicKey = Buffer.from(bs58Decode(ownerAddress))
       sigBytes = Buffer.from(bs58Decode(signature))
     } catch (err) {
-      return res.status(400).json({ ok: false, error: `Malformed proof input: ${err.message}` })
+      console.warn('name claim proof parse failed:', err.message)
+      return res.status(400).json({ ok: false, error: 'Malformed proof input' })
     }
     if (publicKey.length !== 32) {
       return res.status(400).json({ ok: false, error: 'ownerAddress is not a 32-byte key' })
@@ -784,8 +796,7 @@ app.post('/names/claim', async (req, res) => {
     console.log(`  ⟡ claimed @${name}.vanta for ${ownerAddress.slice(0, 8)}…`)
     res.json({ ok: true, handle: `${name}.vanta`, ...result.record })
   } catch (err) {
-    console.error('names/claim error:', err.message)
-    res.status(500).json({ ok: false, error: err.message })
+    return serverError(res, 'name claim', err)
   }
 })
 
