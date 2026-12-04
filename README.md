@@ -74,6 +74,8 @@ cp .env.example .env.local   # fill in what you need; the file explains each key
 pnpm dev                     # http://localhost:3100
 ```
 
+Node 24 or newer. CI runs 24.
+
 The relayer and the faucet are separate processes:
 
 ```sh

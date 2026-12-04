@@ -4,6 +4,9 @@
   "version": "0.0.0",
   "license": "Apache-2.0",
   "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
   "scripts": {
     "dev": "vite",
     "prebuild": "node scripts/assert-no-legacy.mjs",
@@ -34,6 +37,7 @@
     "qrcode": "1.5.4"
   },
   "devDependencies": {
+    "@heliuslabs/zolana": "file:vendor/heliuslabs-zolana-0.4.0-alpha.tgz",
     "@tailwindcss/vite": "^4.3.3",
     "crypto-browserify": "^3.12.1",
     "oxlint": "^1.81.0",

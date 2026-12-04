@@ -5,83 +5,27 @@ is ours; each entry names its upstream, its license, and how to regenerate it.
 
 ## `heliuslabs-zolana-0.4.0-alpha.tgz`
 
-The **`@heliuslabs/zolana`** TypeScript SDK — the Zolana "Privacy Rings" client
-that backs Shield / Shadow / Ghost.
+The **`@heliuslabs/zolana`** SDK, dev-only. `scripts/ring-check.mjs` and the
+older forensic scripts use its ring helpers, which `@heliuslabs/spr` does not
+ship. The app itself runs on `@heliuslabs/spr`.
 
 | | |
 |---|---|
 | Upstream | <https://github.com/helius-labs/zolana> |
 | Version | `0.4.0-alpha` (tag `v0.4.0-alpha`) |
-| Commit | `0fde5f1` — *chore(release): date the TypeScript SDK 0.4.0-alpha release* |
-| Package inside a monorepo | `sdk-libs/ts` |
-| License | **Apache-2.0** (see `dist/LICENSE` inside the tarball, and `LICENSE.zolana.txt` beside it) |
+| License | Apache-2.0 (see `LICENSE.zolana.txt`) |
 | sha256 | `6d091b2c15240139ca05343608637f068ac7e5e2cc939d8dcdd11bcc294c4c49` |
 | Size | 416 KB |
 
-### Why 0.4.0 and not 0.3.0
+`package.json` declares it as `file:vendor/heliuslabs-zolana-0.4.0-alpha.tgz`,
+so `pnpm install` links it and the scripts resolve. It asks for Node 24, which
+is why CI runs 24.
 
-0.3.0-alpha pinned **49** proving keys. The hosted prover this app talks to
-(`VITE_PROVER_URL`, `d21ni15goiip6l.cloudfront.net`) has since rotated its key
-set: **22 of those 49 keys are no longer served at all, and 22 more come back
-with a different sha256**. A proof request built on the old table is rejected by
-the prover with a non-2xx status, which surfaces to the user as
-`CLIENT_PROVER_HTTP` on Shield, Shadow and Ghost alike — the SDK's own error
-translation has no message for it, so the code reaches the screen verbatim.
-
-0.4.0-alpha pins **130** keys and matches the live prover **exactly** (0 missing,
-0 digest mismatches), which is the property to re-check before every release:
-
-```bash
-node scripts/zolana-prover-keys-check.mjs
-```
-
-Program IDs and the `ZolanaClientConfig` shape are unchanged between the two
-versions, so this is a drop-in swap and the relayer's `RELAYER_ALLOWED_PROGRAMS`
-list stays valid.
-
-### Why it is vendored instead of referenced
-
-`package.json` used to declare:
-
-```json
-"@heliuslabs/zolana": "file:../zolana-sdk-v0.3.0/sdk-libs/ts"
-```
-
-That path is a **sibling of the repository**, so it resolves on the machine that
-built the app and nowhere else. Anyone cloning this repo got a failed
-`pnpm install` — the repo was not reproducible, which CLOCK IN explicitly
-requires ("a repository someone else can clone and run"). `docs/zolana-integration.md`
-had already flagged it.
-
-It cannot be fixed by pointing at the git tag either, for two independent reasons:
-
-1. npm/pnpm cannot install a **subdirectory** of a git repository, and the package
-   lives at `sdk-libs/ts` inside a Rust monorepo — a `github:` spec would install
-   the repository root, which has no `package.json`.
-2. The npm registry's published `0.2.0-alpha` is **broken against devnet**, which
-   is why the build was pinned to the source tag in the first place.
-
-So the built artifact is committed. Apache-2.0 permits redistribution provided the
-license and notices travel with it, which they do — `dist/LICENSE` ships inside
-the tarball and is also copied to `LICENSE.zolana.txt` here.
-
-### Regenerating
-
-`v0.4.0-alpha` does **not** commit `dist/` — the tag holds `src/` and `test/`
-only, and `prepack` builds the package before it is published. So unlike
-0.3.0-alpha (whose tag pinned its build output, and which was packed from the tag
-with `--ignore-scripts`), this artifact is taken from the **published** package,
-which is the same bytes upstream's release CI built and signed:
+Regenerate with:
 
 ```bash
 COPYFILE_DISABLE=1 npm pack @heliuslabs/zolana@0.4.0-alpha --pack-destination ./vendor
 ```
-
-`COPYFILE_DISABLE=1` stops macOS resource forks from being packed. A re-pack of
-the 0.3.0-alpha tag was byte-identical in *content* to its registry tarball
-(`diff -rq` clean; only gzip metadata differs), so the registry artifact is a
-faithful stand-in for the tag build. Confirm the sha256 still matches the table
-above before committing a replacement.
 
 ## `ring/custom-ring-program-v0.4.0-alpha.so`
 
