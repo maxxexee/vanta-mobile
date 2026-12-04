@@ -5,8 +5,8 @@ public one. It runs as a hand-written web app inside an Android web shell
 (`web/`), and the same build is served as a PWA.
 
 **It is beta software on devnet. It has not been audited, and it should not hold
-real funds.** The reports in [`audits/`](audits/) describe the retired React UI
-(the app that lived in `src/`), not this one.
+real funds.** [`audits/`](audits/) is where the open dependency advisories are
+written down; there is no report for this app.
 
 ## What the app does today
 
@@ -61,8 +61,8 @@ text rendered in `web/index.html`.
 | `faucet/` | a separate devnet faucet with its own wallet |
 | `android/` | the Android web shell (WebView, intent handling, file saving) |
 | `landing/` | the landing page |
-| `audits/` | reports for the retired React UI, kept for the record |
-| `docs/` | architecture, economics and roadmap notes |
+| `audits/` | no audit of this app; the open dependency advisories that still apply |
+| `docs/` | ring notes and economics notes |
 
 ## Run it
 
