@@ -235,7 +235,7 @@ export async function resolveName(name) {
   const pool = getPool()
   if (!pool) return null
   const { rows } = await pool.query(
-    `select name, owner_address, created_at, claim_signature, sumsub_verified
+    `select name, owner_address, created_at, claim_signature
        from vanta_names where name = $1`,
     [name],
   )
@@ -254,7 +254,7 @@ export async function nameAvailability(name) {
  * proof from `ownerAddress`, so this only enforces the registry invariants:
  * name free, owner has no other name.
  */
-export async function claimName({ name, ownerAddress, claimSignature = null, skrPaid = null }) {
+export async function claimName({ name, ownerAddress }) {
   const pool = getPool()
   if (!pool) return { ok: false, error: 'No database configured' }
 
@@ -274,10 +274,10 @@ export async function claimName({ name, ownerAddress, claimSignature = null, skr
 
   try {
     const { rows } = await pool.query(
-      `insert into vanta_names (name, owner_address, claim_signature, skr_paid)
-       values ($1,$2,$3,$4)
+      `insert into vanta_names (name, owner_address)
+       values ($1,$2)
        returning name, owner_address, created_at`,
-      [name, ownerAddress, claimSignature, skrPaid],
+      [name, ownerAddress],
     )
     return { ok: true, record: rows[0] }
   } catch (err) {
@@ -291,7 +291,7 @@ export async function namesByOwner(ownerAddress) {
   const pool = getPool()
   if (!pool) return []
   const { rows } = await pool.query(
-    `select name, owner_address, created_at, sumsub_verified
+    `select name, owner_address, created_at
        from vanta_names where owner_address = $1`,
     [ownerAddress],
   )
