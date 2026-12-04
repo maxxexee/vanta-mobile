@@ -621,7 +621,7 @@ app.post('/tx/report', async (req, res) => {
     const verified = Boolean(onChain)
     const primaryActor = actor
 
-    await db.recordTransaction({
+    const storedId = await db.recordTransaction({
       signature,
       status: onChain ? 'confirmed' : 'submitted',
       flow: flow ?? null,
@@ -631,10 +631,15 @@ app.post('/tx/report', async (req, res) => {
       clientReport: intent ?? null,
       slot: onChain?.slot ?? null,
     })
-    if (onChain && verified) {
-      await db.markConfirmed(signature, { slot: onChain.slot, blockTime: onChain.blockTime })
+    // The upsert refuses to rewrite a row attributed to another address, so a
+    // null id means this signature already belongs to someone else.
+    if (storedId === null) {
+      return res.status(403).json({ ok: false, error: 'That transaction is already filed under another address' })
     }
-    await db.setVerifiedOnChain(signature, verified)
+    if (onChain && verified) {
+      await db.markConfirmed(signature, { slot: onChain.slot, blockTime: onChain.blockTime, actor })
+    }
+    await db.setVerifiedOnChain(signature, verified, actor)
 
     res.json({ ok: true, stored: true, verified_on_chain: verified })
   } catch (err) {
