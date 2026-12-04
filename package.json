@@ -11,7 +11,7 @@
     "bundle:android": "node scripts/bundle-android.mjs",
     "build:android": "npm run build && node scripts/bundle-android.mjs",
     "lint": "oxlint",
-    "test": "node --test web/core/backup.test.js web/core/inboundNotes.test.js web/core/sealedStore.test.js web/core/walletStore.test.js relayer/wire.test.js",
+    "test": "node --test web/core/backup.test.js web/core/inboundNotes.test.js web/core/sealedStore.test.js web/core/walletStore.test.js relayer/wire.test.js relayer/reportPolicy.test.js",
     "preview": "vite preview",
     "relayer": "node relayer/server.js",
     "ring:check": "node scripts/ring-check.mjs",
