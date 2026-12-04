@@ -21,9 +21,9 @@ RUN npm install --omit=dev --no-audit --no-fund
 
 # server.js is self-contained: it loads the local dev env files itself rather
 # than importing relayer/env.js, so faucet/ is the whole build context.
-COPY server.js ./
+COPY server.js ledger.js ./
 
-# It runs unprivileged and needs no volume. Production must inject
+# It runs unprivileged and writes only the ledger file. Production must inject
 # FAUCET_KEYPAIR; refuse to start with a keypair baked into a layer.
 RUN chown -R node:node /app
 USER node

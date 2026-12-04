@@ -82,6 +82,9 @@ android/.idea/
 # Solana Mobile webshell-managed toolchain
 .webshell/
 
+faucet/faucet-ledger.json
+faucet/faucet-ledger.json.tmp
+
 # Internal process docs — handoffs, plan, GTM, monetization. Kept out of the
 # public repo; preserved in git history. Working copies live here.
 internal/
