@@ -15,7 +15,7 @@ import org.json.JSONObject
  * Writes a base64 payload handed over by the web app into the device's Downloads.
  *
  * Why this exists: the web layer used to hand a `data:` URL to the WebView and
- * rely on a `DownloadListener` — which was never installed in this shell. The
+ * rely on a `DownloadListener`, which was never installed in this shell. The
  * navigation went nowhere, no file was written anywhere on the device, and the
  * receipt sheet still toasted "Saved" (AUDIT-2026-09-27 H2). The write now
  * happens here and **returns a result**, so the UI can only claim what happened.
@@ -29,14 +29,23 @@ object FileSaver {
     // any script in the WebView, and an unbounded base64 payload is a free way
     // to fill the user's storage.
     private const val MAX_BYTES = 20 * 1024 * 1024
+    // MAX_BYTES once encoded, padding included: checked before the decode so an
+    // oversized string is rejected instead of allocated first.
+    private const val MAX_BASE64_CHARS = (MAX_BYTES + 2) / 3 * 4
+    // The only URI this app hands back is the MediaStore Downloads entry it just
+    // wrote. A URI from JavaScript is untrusted: granting read on anything else
+    // lends some other app's file to whatever the page names.
+    private const val SAVED_FILE_URI_PREFIX = "content://media/"
 
     /**
      * @return JSON `{"ok":true,"path":"Downloads/Vanta/x.pdf"}` or
-     *         `{"ok":false,"error":"…"}`. Never throws — the caller parses it.
+     *         `{"ok":false,"error":"…"}`. Never throws: the caller parses it.
      */
     fun saveBase64(context: Context, fileName: String, mimeType: String, base64Data: String): String {
         val name = sanitizeName(fileName)
         val mime = mimeType.ifBlank { "application/octet-stream" }
+
+        if (base64Data.length > MAX_BASE64_CHARS) return failure("file is too large")
 
         val bytes =
             try {
@@ -58,7 +67,7 @@ object FileSaver {
     /**
      * File names arrive from JavaScript, so the only characters allowed are ones
      * that cannot express a path. `..` and separators are stripped rather than
-     * escaped — a traversal here would write outside the Download folder.
+     * escaped. A traversal here would write outside the Download folder.
      */
     private fun sanitizeName(raw: String): String {
         val cleaned = raw
@@ -79,6 +88,9 @@ object FileSaver {
      */
     fun openUri(context: Context, uriString: String, mimeType: String): String {
         if (uriString.isBlank()) return failure("there is no saved file to open yet")
+        if (!uriString.startsWith(SAVED_FILE_URI_PREFIX)) {
+            return failure("that file was not saved by this app")
+        }
         return try {
             val uri = android.net.Uri.parse(uriString)
             val intent = Intent(Intent.ACTION_VIEW).apply {
@@ -103,11 +115,11 @@ object FileSaver {
     /**
      * Hand a file this app just wrote to another app of the user's choosing.
      *
-     * `openUri` answers "show me this PDF". This answers "send it to someone" —
+     * `openUri` answers "show me this PDF". This answers "send it to someone":
      * mail, a chat app, Drive, a tax folder. The WebView has no API that can leave
      * the app with a file at all (a `data:` URL cannot be shared, there is no
      * `navigator.share` in the shell, and a blob URL belongs to the page that made
-     * it), so this is a capability only the native layer can provide — the same
+     * it), so this is a capability only the native layer can provide, the same
      * shape as the MediaStore write above.
      *
      * The chooser is always shown, even when exactly one app can handle the
@@ -118,6 +130,9 @@ object FileSaver {
      */
     fun shareUri(context: Context, uriString: String, mimeType: String): String {
         if (uriString.isBlank()) return failure("there is no saved file to share yet")
+        if (!uriString.startsWith(SAVED_FILE_URI_PREFIX)) {
+            return failure("that file was not saved by this app")
+        }
         val mime = mimeType.ifBlank { "application/octet-stream" }
         return try {
             val uri = android.net.Uri.parse(uriString)
@@ -128,7 +143,7 @@ object FileSaver {
                 // allowed to read, and every target fails at the same moment.
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }
-            // A chooser resolves on every device, so probing IT proves nothing —
+            // A chooser resolves on every device, so probing IT proves nothing:
             // the wrapped intent is what has to have a target. On API 30+ this
             // only answers for apps listed in the manifest's <queries>.
             if (send.resolveActivity(context.packageManager) == null) {
@@ -189,7 +204,7 @@ object FileSaver {
 
     /**
      * API 28 path. The public Downloads folder needs WRITE_EXTERNAL_STORAGE
-     * there, which this app does not request — so the fallback is the app's own
+     * there, which this app does not request, so the fallback is the app's own
      * external files dir, reported honestly as such rather than promised as
      * "Downloads".
      */
