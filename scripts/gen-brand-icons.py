@@ -18,7 +18,7 @@ output is the same drawing at a different size, so no surface can drift.
 Outputs
 -------
   web/public/assets/icon-{512,192,180}.png        black tile, mark at 62.5%
-  landing/public/vanta-logo.png                    favicon + apple-touch
+  web/public/assets/vanta-logo.png                 favicon + apple-touch
   landing/src/assets/vanta-logo.png                nav mark, transparent, cropped
   android/.../mipmap-*/ic_launcher_foreground.png  adaptive foreground, safe circle
   android/.../mipmap-*/ic_launcher.webp            legacy square tile

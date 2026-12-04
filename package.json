@@ -8,7 +8,7 @@
     "dev": "vite",
     "prebuild": "node scripts/assert-no-legacy.mjs",
     "build": "vite build",
-    "build:site": "node scripts/build-site.mjs",
+    "build:site": "vite build",
     "bundle:android": "node scripts/bundle-android.mjs",
     "build:android": "npm run build && node scripts/bundle-android.mjs",
     "lint": "oxlint",

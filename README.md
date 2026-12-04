@@ -60,7 +60,6 @@ text rendered in `web/index.html`.
 | `relayer/` | Express relayer: fees, names and history anchors |
 | `faucet/` | a separate devnet faucet with its own wallet |
 | `android/` | the Android web shell (WebView, intent handling, file saving) |
-| `landing/` | the landing page |
 | `audits/` | no audit of this app; the open dependency advisories that still apply |
 | `docs/` | ring notes and economics notes |
 
