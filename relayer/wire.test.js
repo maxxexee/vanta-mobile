@@ -1,9 +1,13 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { invokedPrograms, scanV1Message } from './wire.js'
+import { checkRelayMessage, invokedPrograms, scanV1Message } from './wire.js'
 
 const POOL = 'ring1GaLCuJnkUMVkX2JeZLTTX17wKsV4fZmPVzXANW'
 const SYSTEM = '11111111111111111111111111111111'
+const REGISTRY = 'regy3WAeRXMYuMYxr5iK3Bf9Arr3PcxGxyzAddbiqDQ'
+const RELAYER = 'relayer'
+const ATTACKER = 'attacker'
+const OTHER = 'other'
 
 const key = (byte) => new Uint8Array(32).fill(byte)
 const c16 = (n) => (n < 0x80 ? [n] : [(n & 0x7f) | 0x80, n >> 7])
@@ -14,8 +18,9 @@ function message({ keys, programs, lookups = [] }) {
   for (const k of keys) bytes.push(...k)
   bytes.push(...new Uint8Array(32))
   bytes.push(...c16(programs.length))
-  for (const program of programs) {
-    bytes.push(program, ...c16(1), 0, ...c16(0))
+  for (const entry of programs) {
+    const { program, accounts } = typeof entry === 'number' ? { program: entry, accounts: [0] } : entry
+    bytes.push(program, ...c16(accounts.length), ...accounts, ...c16(0))
   }
   bytes.push(...c16(lookups.length))
   for (const lookup of lookups) {
@@ -51,4 +56,76 @@ test('lookup-loaded keys extend the account list for program indexes', () => {
 test('a program index outside the account list throws', () => {
   const scan = scanV1Message(message({ keys: [key(1)], programs: [7] }))
   assert.throws(() => invokedPrograms(scan, [SYSTEM], []), /outside/)
+})
+
+const allowed = new Set([SYSTEM, POOL, REGISTRY])
+const vanta = new Set([POOL, REGISTRY])
+
+const check = (scan, staticAddresses, loadedAddresses = []) =>
+  checkRelayMessage({
+    scan,
+    staticAddresses,
+    loadedAddresses,
+    relayerAddress: RELAYER,
+    allowedPrograms: allowed,
+    vantaPrograms: vanta,
+    payerPrograms: new Set([REGISTRY]),
+  })
+
+test('refuses a transfer that names the relayer as an instruction account', () => {
+  const scan = scanV1Message(
+    message({
+      keys: [key(1), key(2), key(3), key(4)],
+      programs: [
+        { program: 2, accounts: [0, 1] },
+        { program: 3, accounts: [] },
+      ],
+    }),
+  )
+  const result = check(scan, [RELAYER, ATTACKER, SYSTEM, POOL])
+  assert.equal(result.ok, false)
+  assert.match(result.error, /registry rent/)
+})
+
+test('allows the registry to name the relayer as its rent payer', () => {
+  const scan = scanV1Message(
+    message({
+      keys: [key(1), key(2), key(3)],
+      programs: [
+        { program: 1, accounts: [0] },
+        { program: 2, accounts: [] },
+      ],
+    }),
+  )
+  const result = check(scan, [RELAYER, REGISTRY, POOL])
+  assert.deepEqual(result, { ok: true, programs: [REGISTRY, POOL] })
+})
+
+test('refuses a message whose fee payer is not the relayer', () => {
+  const scan = scanV1Message(message({ keys: [key(1), key(2)], programs: [1] }))
+  const result = check(scan, [ATTACKER, POOL])
+  assert.equal(result.ok, false)
+  assert.match(result.error, /fee payer/)
+})
+
+test('refuses a program the relayer does not sponsor', () => {
+  const scan = scanV1Message(
+    message({ keys: [key(1), key(2), key(3)], programs: [{ program: 1, accounts: [] }, { program: 2, accounts: [] }] }),
+  )
+  const result = check(scan, [RELAYER, OTHER, POOL])
+  assert.equal(result.ok, false)
+  assert.match(result.error, /does not sponsor/)
+})
+
+test('refuses an account index outside the key list', () => {
+  const scan = scanV1Message(message({ keys: [key(1), key(2)], programs: [{ program: 1, accounts: [9] }] }))
+  const result = check(scan, [RELAYER, POOL])
+  assert.equal(result.ok, false)
+  assert.match(result.error, /outside/)
+})
+
+test('allows a sponsored transaction with the relayer as fee payer only', () => {
+  const scan = scanV1Message(message({ keys: [key(1), key(2)], programs: [{ program: 1, accounts: [] }] }))
+  const result = check(scan, [RELAYER, POOL])
+  assert.deepEqual(result, { ok: true, programs: [POOL] })
 })

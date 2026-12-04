@@ -1,5 +1,6 @@
 import { Pool } from 'pg';
 import webpush from 'web-push';
+import { createPublicKey, verify } from 'node:crypto';
 import { attachDatabasePool } from '@neon/functions';
 import { parseTriggerDelivery } from '@neon/functions/triggers';
 import { arrivalBody, describeDeposits, readMoneyList, type BalanceIncrease, type TokenMeta } from './money';
@@ -21,6 +22,13 @@ const MAX_ADDRESSES_PER_RUN = 200;
 // a watcher that can only read public state.
 const PING_COOLDOWN_SECONDS = 20;
 const BODY_LIMIT_BYTES = 16 * 1024;
+// Subscribe has to prove the address, the same way the relayer's history reads
+// do. Without it, anyone who can resolve a .vanta handle can point their own
+// endpoint at someone else's wallet and read every arrival.
+const PROOF_PREFIX = 'vanta-push';
+const PROOF_MAX_AGE_MS = 5 * 60 * 1000;
+const SPKI_PREFIX = Buffer.from('302a300506032b6570032100', 'hex');
+const BASE58_ALPHABET = '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz';
 
 let schemaReady: Promise<void> | null = null;
 
@@ -43,9 +51,14 @@ function ensureSchema(): Promise<void> {
          create unique index if not exists push_subs_endpoint_address_idx on push_subs (endpoint, address);
          create index if not exists push_subs_address_idx on push_subs (address);
          create table if not exists push_pings (
-           address text primary key,
+           address text not null,
+           caller text not null default '',
            at timestamptz not null default now()
-         );`,
+         );
+         alter table push_pings add column if not exists caller text not null default '';
+         alter table push_pings drop constraint if exists push_pings_pkey;
+         create unique index if not exists push_pings_address_caller_idx
+           on push_pings (address, caller);`,
       )
       .then(() => undefined)
       .catch((err) => {
@@ -88,6 +101,52 @@ function readSubscription(value: unknown): PushSubscriptionJSON | null {
   if (typeof sub.endpoint !== 'string' || !sub.endpoint.startsWith('https://')) return null;
   if (!sub.keys || typeof sub.keys.p256dh !== 'string' || typeof sub.keys.auth !== 'string') return null;
   return sub;
+}
+
+function base58Decode(text: string): Buffer | null {
+  let value = 0n;
+  for (const char of text) {
+    const digit = BASE58_ALPHABET.indexOf(char);
+    if (digit < 0) return null;
+    value = value * 58n + BigInt(digit);
+  }
+  const bytes: number[] = [];
+  while (value > 0n) {
+    bytes.unshift(Number(value & 0xffn));
+    value >>= 8n;
+  }
+  let zeros = 0;
+  while (zeros < text.length && text[zeros] === '1') zeros += 1;
+  return Buffer.from([...Array.from({ length: zeros }, () => 0), ...bytes]);
+}
+
+function validProof(address: string, message: string, signature: string): boolean {
+  try {
+    const publicKey = base58Decode(address);
+    const sig = base58Decode(signature);
+    if (!publicKey || publicKey.length !== 32 || !sig || sig.length !== 64) return false;
+    const key = createPublicKey({
+      key: Buffer.concat([SPKI_PREFIX, publicKey]),
+      format: 'der',
+      type: 'spki',
+    });
+    return verify(null, Buffer.from(message), key, sig);
+  } catch {
+    return false;
+  }
+}
+
+function freshSubscribeProof(address: string, body: Record<string, unknown> | null): boolean {
+  const ts = Number(body?.ts);
+  const sig = typeof body?.sig === 'string' ? body.sig : '';
+  if (!sig || !Number.isFinite(ts) || Math.abs(Date.now() - ts) > PROOF_MAX_AGE_MS) return false;
+  return validProof(address, `${PROOF_PREFIX}:${address}:${ts}`, sig);
+}
+
+function callerOf(request: Request): string {
+  const forwarded = request.headers.get('x-forwarded-for') ?? '';
+  const first = forwarded.split(',')[0].trim();
+  return first || request.headers.get('cf-connecting-ip') || 'unknown';
 }
 
 async function rpc<T>(method: string, params: unknown[]): Promise<T> {
@@ -198,6 +257,9 @@ async function handleSubscribe(request: Request, corsHeaders: Record<string, str
   if (!ADDRESS_PATTERN.test(address) || !subscription) {
     return json({ error: 'invalid subscription' }, 400, corsHeaders);
   }
+  if (!freshSubscribeProof(address, body)) {
+    return json({ error: 'subscribe must be signed by the address' }, 401, corsHeaders);
+  }
   await pool.query(
     `insert into push_subs (endpoint, address, subscription, last_seen)
      values ($1, $2, $3, null)
@@ -224,12 +286,15 @@ async function handleNotify(request: Request, corsHeaders: Record<string, string
   // endpoint keeps the push for the other devices on the same wallet.
   const skip = typeof body?.skip === 'string' ? body.skip : '';
 
+  // Keyed by caller as well as address. One client filling its own window must
+  // not drop the notification the real sender is about to post.
+  const caller = callerOf(request);
   const allowed = await pool.query(
-    `insert into push_pings (address, at) values ($1, now())
-     on conflict (address) do update set at = now()
-     where push_pings.at < now() - ($2 || ' seconds')::interval
+    `insert into push_pings (address, caller, at) values ($1, $2, now())
+     on conflict (address, caller) do update set at = now()
+     where push_pings.at < now() - ($3 || ' seconds')::interval
      returning address`,
-    [address, PING_COOLDOWN_SECONDS],
+    [address, caller, PING_COOLDOWN_SECONDS],
   );
   if (allowed.rowCount === 0) return json({ error: 'slow down' }, 429, corsHeaders);
 

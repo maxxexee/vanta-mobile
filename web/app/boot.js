@@ -18,6 +18,14 @@
  console.error('[vanta] the key module did not load:', err);
  }
  window.dispatchEvent(new Event('vanta-identity-ready'));
+ // Push subscribe proves the address with the same on-device key the name claim
+ // and history reads use. Exposed here so the classic UI script has one global.
+ try {
+ window.vantaProof = await import('../core/identityProof.js');
+ } catch (err) {
+ window.vantaProofError = err;
+ console.error('[vanta] the proof module did not load:', err);
+ }
  // Before the engine chunk: the deposit ledger reads through this store, and
  // loading it after several megabytes would leave an early read with nothing.
  try {

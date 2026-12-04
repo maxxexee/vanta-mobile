@@ -31,8 +31,8 @@ export function readCompactU16(buf, offset) {
 }
 
 /**
- * Program index of every instruction, plus the address-table lookups.
- * Throws on anything short or unexpected so the caller can fail open.
+ * Program index and account indexes of every instruction, plus the
+ * address-table lookups. Throws on anything short or unexpected.
  */
 export function scanV1Message(msg) {
   if (msg?.[0] !== V1_VERSION) {
@@ -48,15 +48,17 @@ export function scanV1Message(msg) {
 
   const ixs = readCompactU16(msg, off)
   off = ixs.offset
-  const programIndexes = []
+  const instructions = []
   for (let i = 0; i < ixs.value; i++) {
-    programIndexes.push(msg[off])
+    const programIndex = msg[off]
     off += 1
     const accounts = readCompactU16(msg, off)
+    const accountIndexes = Array.from(msg.slice(accounts.offset, accounts.offset + accounts.value))
     off = accounts.offset + accounts.value
     const data = readCompactU16(msg, off)
     off = data.offset + data.value
     if (off > msg.length) throw new Error('message too short for its instructions')
+    instructions.push({ programIndex, accountIndexes })
   }
 
   const count = readCompactU16(msg, off)
@@ -77,7 +79,7 @@ export function scanV1Message(msg) {
     if (off > msg.length) throw new Error('message too short for lookup indexes')
     lookups.push({ table, indexes: [...writableIndexes, ...readonlyIndexes] })
   }
-  return { programIndexes, lookups }
+  return { instructions, programIndexes: instructions.map((ix) => ix.programIndex), lookups }
 }
 
 /**
@@ -96,4 +98,67 @@ export function invokedPrograms(scan, staticAddresses, loadedAddresses) {
     }
     return addresses[index]
   })
+}
+
+/**
+ * Decide whether the relayer may co-sign a v1 message.
+ *
+ * The relayer pays the fee, so its signature authorises every instruction in
+ * the message. It may appear as an instruction account only in the programs
+ * that name it as a rent payer (the registry, for a new record). Anywhere
+ * else, a System transfer that names the relayer as its source would move the
+ * relayer's own balance, and the program allowlist alone does not catch that
+ * because the System program is on it.
+ *
+ * @param {object} input
+ * @param {{instructions: Array<{programIndex: number, accountIndexes: number[]}>}} input.scan
+ * @param {string[]} input.staticAddresses base58 keys, fee payer first
+ * @param {string[]} input.loadedAddresses keys resolved from address tables
+ * @param {string} input.relayerAddress
+ * @param {Set<string>} input.allowedPrograms
+ * @param {Set<string>} input.vantaPrograms
+ * @param {Set<string>} input.payerPrograms programs allowed to name the relayer as a payer
+ * @returns {{ok: true, programs: string[]} | {ok: false, error: string}}
+ */
+export function checkRelayMessage({
+  scan,
+  staticAddresses,
+  loadedAddresses,
+  relayerAddress,
+  allowedPrograms,
+  vantaPrograms,
+  payerPrograms,
+}) {
+  const addresses = [...staticAddresses, ...loadedAddresses]
+  if (addresses[0] !== relayerAddress) {
+    return { ok: false, error: 'Relayer must be the fee payer' }
+  }
+
+  let programs
+  try {
+    programs = invokedPrograms(scan, staticAddresses, loadedAddresses)
+  } catch (err) {
+    return { ok: false, error: err.message }
+  }
+  if (!programs.some((program) => vantaPrograms.has(program))) {
+    return { ok: false, error: 'Transaction does not invoke a Vanta program' }
+  }
+  const unsupported = programs.find((program) => !allowedPrograms.has(program))
+  if (unsupported) {
+    return { ok: false, error: `Transaction invokes a program this relayer does not sponsor: ${unsupported}` }
+  }
+
+  for (const instruction of scan.instructions) {
+    const program = addresses[instruction.programIndex]
+    for (const index of instruction.accountIndexes) {
+      if (index >= addresses.length) {
+        return { ok: false, error: `account index ${index} is outside ${addresses.length} keys` }
+      }
+      if (addresses[index] === relayerAddress && !payerPrograms.has(program)) {
+        return { ok: false, error: 'Relayer may only pay fees and registry rent' }
+      }
+    }
+  }
+
+  return { ok: true, programs }
 }

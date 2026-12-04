@@ -3001,14 +3001,25 @@ function pushAddresses() {
 async function subscribePush(subscription) {
   const addresses = pushAddresses();
   if (!addresses.length) throw new Error('no wallet address');
+  const proof = window.vantaProof;
+  let registered = 0;
   for (const address of addresses) {
+    const ts = Date.now();
+    const sig = proof?.signForAddress
+      ? await proof.signForAddress(address, `vanta-push:${address}:${ts}`)
+      : null;
+    // The service only accepts an address this device can prove, so an address
+    // held by a wallet in another app is skipped rather than registered blind.
+    if (!sig) continue;
     const res = await fetch(`${PUSH_ENDPOINT}/subscribe`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ address, subscription }),
+      body: JSON.stringify({ address, subscription, ts, sig }),
     });
     if (!res.ok) throw new Error(`subscribe ${res.status}`);
+    registered += 1;
   }
+  if (!registered) throw new Error('Alerts need the in-wallet key');
 }
 
 // Repairs a device that subscribed before both addresses were registered,
@@ -3073,7 +3084,7 @@ async function togglePush(btn) {
     else await enablePush();
   } catch (err) {
     console.warn('[vanta] push toggle failed:', err?.message || err);
-    showToast('Could not change alerts');
+    showToast(err?.message || 'Could not change alerts');
   } finally {
     pushBusy = false;
     syncPushSwitch();

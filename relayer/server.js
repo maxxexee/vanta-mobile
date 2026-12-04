@@ -46,8 +46,10 @@
  *    account-key list: carrying the pool address as an unused account used to
  *    be enough to have a fee paid. Address-table lookups are resolved when the
  *    message has them, because a ring transfer loads its program ids from
- *    tables. If the parse fails we log and allow, because a parser bug would
- *    otherwise brick the demo. Disable the whole check with
+ *    tables. Every invoked program must be allowlisted, the fee payer must be
+ *    this relayer in the message itself, and the relayer address may appear in
+ *    an instruction only where it is the rent payer (a registry record), never
+ *    as a fund source. The check fails closed. Disable it entirely with
  *    RELAYER_ENFORCE_PROGRAMS=0.
  *  - /relay is rate limited per IP. That cap is the only abuse control, since
  *    there is no token to leak.
@@ -65,7 +67,7 @@ import { readFileSync, writeFileSync, existsSync } from 'fs'
 import { fileURLToPath } from 'url'
 import { dirname, join } from 'path'
 import * as db from './db.js'
-import { invokedPrograms, scanV1Message } from './wire.js'
+import { checkRelayMessage, scanV1Message } from './wire.js'
 
 const __dirname = dirname(fileURLToPath(import.meta.url))
 const KEYPAIR_PATH = join(__dirname, 'relayer-keypair.json')
@@ -116,6 +118,10 @@ const VANTA_PROGRAMS = new Set([
   REGISTRY_PROGRAM,
   ...(RING_PROGRAM ? [RING_PROGRAM] : []),
 ])
+// Programs that may name the relayer as an instruction account, because they
+// use it as a rent payer and cannot move its balance. Registration creates the
+// owner's record from the fee payer, so it is the one legitimate case.
+const RELAYER_PAYER_PROGRAMS = new Set([REGISTRY_PROGRAM])
 
 // ── Ed25519 via node:crypto — bypasses web3's serialize() entirely ──
 function ed25519KeyObject(seed32) {
@@ -351,15 +357,25 @@ app.post('/relay', async (req, res) => {
         const scan = scanV1Message(msgBytes)
         const staticKeys = staticAccountKeysFromV1Message(msgBytes)
         const loadedKeys = await resolveLookups(scan.lookups)
-        const programs = invokedPrograms(scan, staticKeys, loadedKeys)
-        if (!programs.some((program) => VANTA_PROGRAMS.has(program))) {
-          console.warn(`  ✗ refused: ${programs.length} invoked program(s), none of them Vanta's`)
-          return res.status(400).json({ ok: false, error: 'Transaction does not invoke a Vanta program' })
+        const check = checkRelayMessage({
+          scan,
+          staticAddresses: staticKeys,
+          loadedAddresses: loadedKeys,
+          relayerAddress: RELAYER_ADDR,
+          allowedPrograms: allowedProgramSet,
+          vantaPrograms: VANTA_PROGRAMS,
+          payerPrograms: RELAYER_PAYER_PROGRAMS,
+        })
+        if (!check.ok) {
+          console.warn(`  ✗ refused: ${check.error}`)
+          return res.status(400).json({ ok: false, error: check.error })
         }
-        touchedPrograms = programs.filter((program) => allowedProgramSet.has(program))
+        touchedPrograms = check.programs
       } catch (err) {
-        // Fail open: a parser or lookup-table failure must not brick the demo.
-        console.warn(`  ⚠ program check skipped (${err.message})`)
+        // Fail closed. A message this server cannot read is a message it cannot
+        // vouch for, and its signature authorises every instruction in it.
+        console.warn(`  ✗ refused: unreadable transaction (${err.message})`)
+        return res.status(400).json({ ok: false, error: 'Could not verify this transaction' })
       }
     }
 
