@@ -1,40 +1,49 @@
 # Vanta
 
-Vanta is a devnet privacy wallet for Solana, built for phones. It is a
-hand-written web app inside an Android web shell (`web/`), and the same build is
-served as a PWA.
+Vanta is a devnet wallet for Solana that keeps a private balance alongside the
+public one. It runs as a hand-written web app inside an Android web shell
+(`web/`), and the same build is served as a PWA.
 
-**It is beta software on devnet. It is not audited and should not hold real
-funds.** The reports in [`audits/`](audits/) are a self-audit and a reply to an
-external automated review — neither is a third-party audit.
+**It is beta software on devnet. It has not been audited, and it should not hold
+real funds.** The reports in [`audits/`](audits/) describe the retired React UI
+(the app that lived in `src/`), not this one.
 
-## What it does
+## What the app does today
 
-- **Shield** — deposit public SOL or tokens into a private balance.
-- **Shadow** — send privately; the amount and the recipient are not derivable
-  from chain data.
-- **Ghost** — a public payout whose link to the sender is severed.
-- **Public send** — an ordinary transfer, the fallback when the recipient has no
-  published private address.
-- **`.vanta` handles** — resolved through the relayer's registry. The relayer
-  stores no amount and no counterparty: only a receipt anchor (signature, flow,
-  actor, time, `verified_on_chain`).
-- **Receipts** — every leg states what was hidden and what it exposed.
-- **Backup / restore** — encrypted with scrypt + XChaCha20-Poly1305.
+- **Portfolio** — per-token balances and their USD value, public and private.
+- **Shield** — move SOL or dUSDC from the public balance into the private
+  balance. A Shield is public by design: the wallet, the amount and the pool
+  address are on chain.
+- **Send** — pays from the private balance when the recipient has a published
+  private address, and falls back to a public transfer when they do not. The
+  amount is hidden on the private path; the recipient is not.
+- **Receive** — the address as a QR. A claimed `.vanta` handle is shown instead
+  of the raw address in the wallet selector.
+- **Incoming sweep** — money that arrives at the public address shows as a
+  "Sweep" pill, and the app moves it into the private balance. The
+  *Auto-sweep* switch in Settings does it on open without the tap.
+- **Pots** — the home-screen strip for shared amounts ("Split & chip in") with
+  a list and a create sheet.
+- **Gifts** — a link that holds an amount, saved on this device.
+- **History** — the on-device transaction list, with a signature per row.
+- **Backup Key / restore**, **Resync balance**, and Settings: theme,
+  biometric sign-in, sound effects, notifications, auto-sweep.
+- **Swap, Stake and Liquidity** are on the nav bar but every page is covered by
+  a "Coming soon" overlay. They do not move funds.
 
-The relayer never holds user keys. History reads and writes are signed by the
-identity that owns the row, not by a shared token.
+No amount, recipient or mode name is invented here: the private/public split is
+what `web/app/engine.js` implements, and the sweep, pots and gift copy is the
+text rendered in `web/index.html`.
 
 ## Known limitations
 
 - **The shielded spend key lives in the web shell's `localStorage`.** It stays
   there because the in-app prover reads it; Seed Vault custody is the planned
-  fix. A device compromise is a wallet compromise — the at-rest encryption on
-  history and cached balances defends against a stray read or a partial dump, not
-  against that.
+  fix. A device compromise is a wallet compromise. The at-rest encryption on
+  history and cached balances defends against a stray read or a partial dump,
+  not against that.
 - The relayer's shared token ships inside the client bundle. It is
-  abuse-deterrence, not authentication; per-identity data is signature-gated
-  instead.
+  abuse-deterrence, not authentication.
 - Devnet only: no real assets, and balances are test funds.
 
 ## Layout
@@ -47,12 +56,12 @@ identity that owns the row, not by a shared token.
 | `web/public/app/main.js` | the classic UI script whose globals the markup's inline handlers call |
 | `web/onboarding.html` | first-run onboarding, import and backup restore |
 | `web/core/` | framework-free modules: identity, wallet store, history, backup, names, sealed store |
-| `web/app/engine.js` | the privacy engine (shield / send / sync) |
-| `relayer/` | Express relayer: `/relay`, `/fund`, `/names/*`, `/tx/*` |
+| `web/app/engine.js` | the privacy engine (Shield, send, sync) |
+| `relayer/` | Express relayer: fees, names and history anchors |
 | `faucet/` | a separate devnet faucet with its own wallet |
-| `android/` | the Android web shell (WebView, intent handling, MediaStore) |
+| `android/` | the Android web shell (WebView, intent handling, file saving) |
 | `landing/` | the landing page |
-| `audits/` | the self-audit and the reply to the external review |
+| `audits/` | reports for the retired React UI, kept for the record |
 | `docs/` | architecture, economics and roadmap notes |
 
 ## Run it
@@ -70,9 +79,10 @@ pnpm relayer                 # http://localhost:3001
 pnpm faucet                  # http://localhost:3003
 ```
 
-The relayer's history endpoints need `DATABASE_URL` (Postgres, server-side only).
-A production relayer refuses to start without `RELAYER_TOKEN`; the security model
-behind that split is documented at the top of `relayer/server.js`.
+The relayer's name and history endpoints need `DATABASE_URL` (Postgres,
+server-side only). A production relayer refuses to start without
+`RELAYER_TOKEN`; the security model behind that split is documented at the top
+of `relayer/server.js`.
 
 ## Checks
 
