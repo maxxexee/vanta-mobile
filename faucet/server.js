@@ -11,7 +11,7 @@
  *    process, different key, different wallet.
  *
  * Endpoints:
- *   POST /faucet  — { address } → transfer FAUCET_SOL (token-gated)
+ *   POST /faucet  — { address } → transfer FAUCET_SOL (public, capped)
  *   GET  /status  — address, balance, caps (public, read-only)
  *   GET  /address — faucet pubkey (public, read-only)
  *   GET  /healthz — liveness (public, no RPC call)
@@ -19,11 +19,13 @@
  * Caps (env-tunable, see .env.example):
  *   FAUCET_SOL                 — per-claim grant           (default 0.2)
  *   FAUCET_MAX_PER_ADDRESS_SOL — lifetime cap per address  (default 0.2)
- *   FAUCET_BUDGET_SOL          — per-process budget ledger (default 2)
+ *   FAUCET_BUDGET_SOL          — rolling budget            (default 2)
+ *   FAUCET_BUDGET_WINDOW_MS    — budget window             (default 24h)
+ *   FAUCET_MAX_PER_IP          — claims per IP per hour    (default 3)
  *
- * Honest residual: the per-address/budget ledger is in-memory and resets on
- * restart. The only hard cap is the faucet wallet's actual balance — fund it
- * with only what you are willing to lose.
+ * The budget is persisted (timestamps and amounts only, no addresses). The
+ * per-address and per-IP windows are in-memory and reset on restart. The
+ * faucet wallet balance is the hard backstop.
  */
 
 import express from 'express'
@@ -32,6 +34,7 @@ import { Keypair, Connection, PublicKey, Transaction, SystemProgram, LAMPORTS_PE
 import { readFileSync, existsSync } from 'fs'
 import { fileURLToPath } from 'url'
 import { dirname, join } from 'path'
+import { createLedger } from './ledger.js'
 
 const __dirname = dirname(fileURLToPath(import.meta.url))
 const FAUCET_KEYPAIR_PATH = join(__dirname, 'faucet-keypair.json')
@@ -65,14 +68,18 @@ const PORT = Number(process.env.FAUCET_PORT || 3003)
 const RPC_URL = process.env.SOLANA_RPC_URL || 'https://api.devnet.solana.com'
 const isProd = process.env.NODE_ENV === 'production'
 
-// No token: the per-address and per-process caps below are the abuse control.
+// No token: the caps below are the abuse control.
 // ── Caps ────────────────────────────────────────────────────────────
 // Tight defaults on purpose: a judge needs ~0.1 SOL to Shield 0.05–0.1 plus
-// the network fee, so 0.2 covers a full try. The budget ledger is per-process
-// (in-memory, resets on restart); the wallet balance is the real backstop.
+// the network fee, so 0.2 covers a full try. The budget is persisted; the
+// per-address and per-IP windows are in-memory.
 const FAUCET_SOL = Number(process.env.FAUCET_SOL ?? 0.2)
 const FAUCET_MAX_PER_ADDRESS_SOL = Number(process.env.FAUCET_MAX_PER_ADDRESS_SOL ?? 0.2)
 const FAUCET_BUDGET_SOL = Number(process.env.FAUCET_BUDGET_SOL ?? 2)
+const FAUCET_BUDGET_WINDOW_MS = Number(process.env.FAUCET_BUDGET_WINDOW_MS ?? 24 * 60 * 60 * 1000)
+const FAUCET_MAX_PER_IP = Number(process.env.FAUCET_MAX_PER_IP ?? 3)
+const FAUCET_IP_WINDOW_MS = 60 * 60 * 1000
+const FAUCET_LEDGER_PATH = process.env.FAUCET_LEDGER_PATH || join(__dirname, 'faucet-ledger.json')
 const FAUCET_MAX_ADDRESS_LAMPORTS = Math.round(FAUCET_MAX_PER_ADDRESS_SOL * LAMPORTS_PER_SOL)
 const FAUCET_BUDGET_LAMPORTS = Math.round(FAUCET_BUDGET_SOL * LAMPORTS_PER_SOL)
 
@@ -100,37 +107,58 @@ const faucetKeypair = loadFaucetKeypair()
 const FAUCET_ADDR = faucetKeypair ? faucetKeypair.publicKey.toBase58() : null
 const connection = new Connection(RPC_URL, 'confirmed')
 
-// ── In-memory per-address ledger ───────────────────────────────────
-// In-memory on purpose: persisting judge addresses next to amounts would
-// rebuild exactly the linkage the history tables deliberately dropped
-// (AUDIT-2026-09-27 C2). Losing the ledger on restart only means the faucet
-// reopens, which is a fine trade for a devnet demo.
+// ── Claim ledger ───────────────────────────────────────────────────
+// Per-address and per-IP stay in memory. The global budget is persisted as
+// timestamps and amounts only, so it survives a restart without rebuilding the
+// address-to-amount linkage the history tables deliberately dropped
+// (AUDIT-2026-09-27 C2).
 const faucetLedger = new Map()
-let globalFaucetLamports = 0
+const ipWindows = new Map()
+
+const budgetLedger = createLedger({
+  path: FAUCET_LEDGER_PATH,
+  budgetLamports: FAUCET_BUDGET_LAMPORTS,
+  windowMs: FAUCET_BUDGET_WINDOW_MS,
+})
+
+function takeIpSlot(ip, now = Date.now()) {
+  const hits = (ipWindows.get(ip) || []).filter((t) => now - t < FAUCET_IP_WINDOW_MS)
+  if (hits.length >= FAUCET_MAX_PER_IP) return false
+  hits.push(now)
+  ipWindows.set(ip, hits)
+  return true
+}
 
 function takeFaucetSlot(address, lamports) {
   const given = faucetLedger.get(address) ?? 0
   if (given + lamports > FAUCET_MAX_ADDRESS_LAMPORTS) {
     return { ok: false, error: `This address has already claimed its ${FAUCET_MAX_PER_ADDRESS_SOL} SOL` }
   }
-  if (globalFaucetLamports + lamports > FAUCET_BUDGET_LAMPORTS) {
+  const entry = budgetLedger.take(lamports)
+  if (!entry) {
     return { ok: false, error: 'Faucet budget exhausted — fund the faucet wallet on devnet' }
   }
   faucetLedger.set(address, given + lamports)
-  globalFaucetLamports += lamports
-  return { ok: true, spent: given + lamports }
+  return { ok: true, spent: given + lamports, entry }
 }
 
 /** Give the allowance back when the transfer never made it on chain. */
-function refundFaucetSlot(address, lamports) {
+function refundFaucetSlot(address, lamports, entry) {
   const next = Math.max(0, (faucetLedger.get(address) ?? 0) - lamports)
   if (next === 0) faucetLedger.delete(address)
   else faucetLedger.set(address, next)
-  globalFaucetLamports = Math.max(0, globalFaucetLamports - lamports)
+  budgetLedger.refund(entry)
 }
 
 // ── Express ────────────────────────────────────────────────────────
 const app = express()
+// Same shape as the relayer: one hop behind the Northflank proxy, none by
+// default. With zero hops every caller looks like the proxy.
+const trustProxyHops = Number(process.env.FAUCET_TRUST_PROXY ?? 0)
+app.set(
+  'trust proxy',
+  Number.isInteger(trustProxyHops) && trustProxyHops >= 0 ? trustProxyHops : 0,
+)
 
 const origins = (process.env.CORS_ORIGINS || '')
   .split(',')
@@ -160,7 +188,12 @@ app.get('/status', async (req, res) => {
       address: FAUCET_ADDR,
       balance: balance / LAMPORTS_PER_SOL,
       network: 'devnet',
-      caps: { perClaim: FAUCET_SOL, perAddress: FAUCET_MAX_PER_ADDRESS_SOL, budget: FAUCET_BUDGET_SOL },
+      caps: {
+        perClaim: FAUCET_SOL,
+        perAddress: FAUCET_MAX_PER_ADDRESS_SOL,
+        budget: FAUCET_BUDGET_SOL,
+        perIp: FAUCET_MAX_PER_IP,
+      },
     })
   } catch (err) {
     res.status(500).json({ ok: false, error: err.message })
@@ -195,6 +228,11 @@ app.post('/faucet', async (req, res) => {
       return res.status(400).json({ ok: false, error: 'Invalid address' })
     }
 
+    const ip = req.ip || req.socket?.remoteAddress || 'unknown'
+    if (!takeIpSlot(ip)) {
+      return res.status(429).json({ ok: false, error: 'Too many claims from here. Try again later.' })
+    }
+
     const lamports = Math.round(FAUCET_SOL * LAMPORTS_PER_SOL)
 
     const balance = await connection.getBalance(faucetKeypair.publicKey)
@@ -220,10 +258,9 @@ app.post('/faucet', async (req, res) => {
 
       const sig = await connection.sendRawTransaction(tx.serialize())
       await connection.confirmTransaction({ signature: sig, blockhash, lastValidBlockHeight }, 'confirmed')
-      // Deliberately NOT recorded. A faucet claim is not a payment, and
-      // persisting judge addresses here would rebuild exactly the linkage the
-      // history tables dropped (AUDIT-2026-09-27 C2). The in-memory ledger and
-      // this log line are the whole record.
+      // Addresses are deliberately not recorded. The persisted budget holds
+      // timestamps and amounts only, and this log line is the rest of the
+      // record (AUDIT-2026-09-27 C2).
       console.log(
         `Faucet ${address.slice(0, 8)}... +${FAUCET_SOL} SOL (from ${String(FAUCET_ADDR).slice(0, 8)}...)`,
       )
@@ -235,7 +272,7 @@ app.post('/faucet', async (req, res) => {
         remaining: Number(((FAUCET_MAX_ADDRESS_LAMPORTS - slot.spent) / LAMPORTS_PER_SOL).toFixed(6)),
       })
     } catch (err) {
-      refundFaucetSlot(address, lamports)
+      refundFaucetSlot(address, lamports, slot.entry)
       throw err
     }
   } catch (err) {
