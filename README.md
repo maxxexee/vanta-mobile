@@ -63,6 +63,9 @@ text rendered in `web/index.html`.
 | `audits/` | no audit of this app; the open dependency advisories that still apply |
 | `docs/` | ring notes and economics notes |
 
+The marketing site and its deployment live in their own repository. Nothing
+here publishes a site: the app ships as the APK and as `dist/` for the web shell.
+
 ## Run it
 
 ```sh
