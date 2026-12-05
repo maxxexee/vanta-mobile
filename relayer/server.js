@@ -70,6 +70,7 @@ import * as db from './db.js'
 import { checkRelayMessage, scanV1Message } from './wire.js'
 import { reportAllowed } from './reportPolicy.js'
 import { createWindow } from './relayPolicy.js'
+import { settleSignature } from './settle.js'
 
 const __dirname = dirname(fileURLToPath(import.meta.url))
 const KEYPAIR_PATH = join(__dirname, 'relayer-keypair.json')
@@ -501,27 +502,20 @@ app.post('/relay', async (req, res) => {
     })
     console.log(`  Submitted: ${txid}`)
 
-    const { lastValidBlockHeight } = await connection.getLatestBlockhash()
-    const conf = await connection.confirmTransaction({ signature: txid, lastValidBlockHeight }, 'confirmed')
-    console.log(`  Confirmed ✓ err: ${JSON.stringify(conf.value.err)}`)
-
-    // Record history. Must never fail the relay — the tx already landed.
     const signerAddrs = slots.map((s) => s.addr)
     const actors = signerAddrs.filter((a) => a !== RELAYER_ADDR)
-    recordSafe({
-      signature: txid,
-      status: conf.value.err ? 'failed' : 'confirmed',
-      error: conf.value.err ? JSON.stringify(conf.value.err) : null,
-      // Best guess from the programs touched; the client can refine it.
-      flow: touchedPrograms.includes(REGISTRY_PROGRAM) ? 'register' : 'shield',
-      flowSource: 'relayer',
-      relayerFeePayer: RELAYER_ADDR,
-      actors,
-      primaryActor: actors[0] ?? null,
-      programs: touchedPrograms,
-    })
+    // Best guess from the programs touched; the client can refine it.
+    const flow = touchedPrograms.includes(REGISTRY_PROGRAM) ? 'register' : 'shield'
 
-    res.json({ ok: true, signature: txid, actors, flow: touchedPrograms.includes(REGISTRY_PROGRAM) ? 'register' : 'shield' })
+    // Answer on submission, not on confirmation. A confirm here used a
+    // blockhash fetched AFTER the send, so its window started at send time
+    // rather than at build time: it outlived the transaction, held this
+    // request open for the whole window, and threw from a reply that could
+    // still land. Waiters belong to the client, which polls the signature and
+    // has a cancellation path; the anchor is settled below instead.
+    res.json({ ok: true, signature: txid, actors, flow })
+
+    recordSettled({ signature: txid, actors, flow, programs: touchedPrograms })
   } catch (err) {
     return serverError(res, 'relay', err)
   }
@@ -537,6 +531,38 @@ app.post('/relay', async (req, res) => {
 function recordSafe(row) {
   if (!db.isEnabled()) return
   db.recordTransaction(row).catch((err) => console.error('[db] record failed:', err.message))
+}
+
+/** Latest confirmation status for a signature, or undefined when unknown. */
+async function signatureStatus(signature) {
+  const { value } = await connection.getSignatureStatuses([signature])
+  return value?.[0] ?? undefined
+}
+
+/**
+ * Write the anchor for a sponsored signature once the chain settles it.
+ *
+ * Runs after the response has gone out, so a slow RPC or a database blip can
+ * cost this row and nothing else. The row is what the receipt reads, so it is
+ * written even when the settle gives up: an unsettled signature is
+ * `submitted`, which is what it is.
+ */
+function recordSettled({ signature, actors, flow, programs }) {
+  if (!db.isEnabled()) return
+  settleSignature({ readStatus: () => signatureStatus(signature) })
+    .then((anchor) =>
+      recordSafe({
+        signature,
+        ...anchor,
+        flow,
+        flowSource: 'relayer',
+        relayerFeePayer: RELAYER_ADDR,
+        actors,
+        primaryActor: actors[0] ?? null,
+        programs,
+      }),
+    )
+    .catch((err) => console.error(`[db] settle failed for ${signature.slice(0, 12)}:`, err.message))
 }
 
 /**
