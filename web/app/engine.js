@@ -688,6 +688,12 @@ export const engine = {
       signature = await relayTx(deposit, [
         { address: runtime.publicAddress, seed: runtime.publicSeed },
       ])
+      // /relay answers as soon as it submits, so "swept" has to be earned by
+      // the chain. Silence here is handled like a lost reply: the pending
+      // record can still find money that moved.
+      if (!(await confirmSignature(signature))) {
+        throw new Error('The sweep was submitted but has not confirmed')
+      }
     } catch (err) {
       // The wallet may have broadcast before the answer was lost. Ask the chain
       // before reporting a failure for money that moved.
@@ -781,6 +787,12 @@ export const engine = {
       signature = await relayTx(deposit, [
         { address: runtime.publicAddress, seed: runtime.publicSeed },
       ])
+      // /relay answers as soon as it submits, so "swept" has to be earned by
+      // the chain. Silence here is handled like a lost reply: the pending
+      // record can still find money that moved.
+      if (!(await confirmSignature(signature))) {
+        throw new Error('The sweep was submitted but has not confirmed')
+      }
     } catch (err) {
       const recovered = await recoverPendingDeposit()
       if (!recovered) {
