@@ -35,6 +35,7 @@ import { readFileSync, existsSync } from 'fs'
 import { fileURLToPath } from 'url'
 import { dirname, join } from 'path'
 import { createLedger } from './ledger.js'
+import { createIpSlots } from './ipSlots.js'
 
 const __dirname = dirname(fileURLToPath(import.meta.url))
 const FAUCET_KEYPAIR_PATH = join(__dirname, 'faucet-keypair.json')
@@ -113,7 +114,7 @@ const connection = new Connection(RPC_URL, 'confirmed')
 // address-to-amount linkage the history tables deliberately dropped
 // (AUDIT-2026-09-27 C2).
 const faucetLedger = new Map()
-const ipWindows = new Map()
+const ipSlots = createIpSlots({ max: FAUCET_MAX_PER_IP, windowMs: FAUCET_IP_WINDOW_MS })
 
 const budgetLedger = createLedger({
   path: FAUCET_LEDGER_PATH,
@@ -121,13 +122,6 @@ const budgetLedger = createLedger({
   windowMs: FAUCET_BUDGET_WINDOW_MS,
 })
 
-function takeIpSlot(ip, now = Date.now()) {
-  const hits = (ipWindows.get(ip) || []).filter((t) => now - t < FAUCET_IP_WINDOW_MS)
-  if (hits.length >= FAUCET_MAX_PER_IP) return false
-  hits.push(now)
-  ipWindows.set(ip, hits)
-  return true
-}
 
 function takeFaucetSlot(address, lamports) {
   const given = faucetLedger.get(address) ?? 0
@@ -178,6 +172,17 @@ app.use(express.json({ limit: '16kb' }))
 
 app.get('/healthz', (req, res) => res.json({ ok: true }))
 
+/**
+ * A 500 the caller can read.
+ *
+ * The detail goes to the server log, never into the response: RPC and keypair
+ * errors name hosts and internals, and these routes answer anyone.
+ */
+function serverError(res, context, err) {
+  console.error(`${context} error:`, err?.message ?? err)
+  return res.status(500).json({ ok: false, error: 'Internal error' })
+}
+
 app.get('/status', async (req, res) => {
   if (!faucetKeypair) return res.json({ ok: true, address: null, configured: false })
   try {
@@ -196,7 +201,7 @@ app.get('/status', async (req, res) => {
       },
     })
   } catch (err) {
-    res.status(500).json({ ok: false, error: err.message })
+    return serverError(res, 'status', err)
   }
 })
 
@@ -229,7 +234,7 @@ app.post('/faucet', async (req, res) => {
     }
 
     const ip = req.ip || req.socket?.remoteAddress || 'unknown'
-    if (!takeIpSlot(ip)) {
+    if (!ipSlots.take(ip)) {
       return res.status(429).json({ ok: false, error: 'Too many claims from here. Try again later.' })
     }
 
@@ -237,6 +242,9 @@ app.post('/faucet', async (req, res) => {
 
     const balance = await connection.getBalance(faucetKeypair.publicKey)
     if (balance < lamports + 10000) {
+      // An empty wallet is this service's problem, not the caller's: do not
+      // spend their window on it, or a drained faucet locks out the next demo.
+      ipSlots.refund(ip)
       return res.status(503).json({
         ok: false,
         error: `Faucet is empty (${(balance / LAMPORTS_PER_SOL).toFixed(4)} SOL). Fund ${FAUCET_ADDR} on devnet.`,
@@ -273,11 +281,11 @@ app.post('/faucet', async (req, res) => {
       })
     } catch (err) {
       refundFaucetSlot(address, lamports, slot.entry)
+      ipSlots.refund(ip)
       throw err
     }
   } catch (err) {
-    console.error('Faucet error:', err.message)
-    res.status(500).json({ ok: false, error: err.message })
+    return serverError(res, 'faucet', err)
   }
 })
 

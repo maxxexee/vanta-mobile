@@ -100,8 +100,12 @@
  history: [],
  };
 
+ // Devnet only. A mainnet explorer URL answers "not found" for every receipt
+ // the app links to, which is the opposite of what "verify on chain" is for.
+ const EXPLORER_CLUSTER = 'devnet';
+
  function getExplorerUrl(hash) {
- return `https://solscan.io/tx/${hash}`;
+ return `https://solscan.io/tx/${hash}?cluster=${EXPLORER_CLUSTER}`;
  }
 
  // =========================================================================
@@ -810,7 +814,7 @@
  ${c.initials}
  </span>
  <div class="min-w-0">
- <div class="text-[13px] font-semibold text-[var(--ink-1)] truncate ${!c.handle ? 'font-mono' : ''}">${label}</div>
+ <div class="text-[13px] font-semibold text-[var(--ink-1)] truncate ${!c.handle ? 'font-mono' : ''}">${escapeText(label)}</div>
  <div class="text-[11px] text-[var(--ink-2)] truncate">${subAddr}${c.lastSent || 'Recent'}</div>
  </div>
  </div>
@@ -926,7 +930,7 @@
  <span class="w-4 h-4 rounded-full text-[8.5px] font-bold flex items-center justify-center" style="background:${c.color}; color:${c.text};">
  ${c.initials}
  </span>
- <span class="text-[11.5px] font-medium ${!c.handle ? 'font-mono' : ''}">${label}</span>
+ <span class="text-[11.5px] font-medium ${!c.handle ? 'font-mono' : ''}">${escapeText(label)}</span>
  </button>
  `;
  }).join('');
@@ -953,7 +957,7 @@
  <input
  id="lazyRecipientInput"
  type="text"
- value="${walletState.lazySend.recipient}"
+ value="${escapeText(walletState.lazySend.recipient)}"
  onfocus="updateRecentSuggestions(this.value)"
  onblur="hideRecentSuggestionsDelayed()"
  oninput="onLazyRecipientInput(this.value)"
