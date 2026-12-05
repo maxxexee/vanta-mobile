@@ -45,9 +45,10 @@ text rendered in `web/index.html`.
 - **The wallet's own Ed25519 `secretKey` is plaintext in `localStorage`.** It
   sits in `vanta-wallet-session`, which `vanta-wallet` mirrors while that wallet
   is the active one, and nothing encrypts it. The at-rest encryption named
-  above covers history and cached balances, not this key. A wallet connected through MWA
-  keeps only a public key on the device; the fallback session wallet is the one
-  that has to store a key, and deleting it is the long-term fix.
+  above covers history and cached balances, not this key. A wallet connected
+  through MWA keeps only a public key on the device; the fallback session
+  wallet is the one that has to store a key, and deleting it is the long-term
+  fix.
 - The relayer ships no shared secret: it is a capped fee sponsor and never
   moves its own money; the faucet is a separate service with its own caps.
 - Devnet only: no real assets, and balances are test funds.
