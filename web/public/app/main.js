@@ -61,7 +61,6 @@
  // fullAddress: fullAddress is the funding wallet people send SOL to.
  privateAddress: '',
  pots: [],
- stakedTea: 12450.0,
  pendingIncoming: loadPendingIncoming(),
  lazySend: {
  recipient: '',  token: 'SOL',
@@ -582,7 +581,7 @@
  // The extra rows here were design mock data: unreachable addresses with
  // invented balances that nothing could spend from.
  const activeClaimed = getClaimedHandle();
- const balanceLabel = document.getElementById('portfolioTeaBalance')?.textContent.trim() || '0.00';
+ const balanceLabel = document.getElementById('portfolioBalance')?.textContent.trim() || '0.00';
         const wallets = [
           { addr: walletState.address, full: walletState.fullAddress, bal: `${balanceLabel} USD` }
         ];
@@ -2268,7 +2267,7 @@ function paintPortfolio(snapshot) {
  const usd = (value) => value.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
  const amount = (value) => value.toLocaleString('en-US', { maximumFractionDigits: 4 });
  const loading = snapshot.privateLoading;
- const heroEl = document.getElementById('portfolioTeaBalance');
+ const heroEl = document.getElementById('portfolioBalance');
  paintAmount(heroEl, snapshot.totalUsd, usd, loading);
 
  const noteEl = document.getElementById('portfolioBalanceNote');
@@ -3196,54 +3195,6 @@ function announceInboundNotes() {
  closeSheet();
  }
 
- function openStakeModal(poolName, apy, sym) {
- const backdrop = document.getElementById('sheetBackdrop');
- document.getElementById('sheetBody').innerHTML = `
- <div>
- <h3 class="text-[18px] font-semibold text-[var(--ink-1)] text-center">${poolName}</h3>
- <p class="text-[13px] text-emerald-600 font-semibold text-center mt-0.5">${apy} APY</p>
- <div class="mt-4 bg-[var(--surface-2)] rounded-[20px] p-4">
- <label class="text-[12px] text-[var(--ink-2)] block">Amount (${sym})</label>
- <input id="stakeModalInput" type="number" value="500" class="w-full bg-transparent text-[26px] font-semibold text-[var(--ink-1)] mt-1 outline-none" />
- </div>
- <button onclick="confirmStake('${sym}')" class="mt-4 w-full h-[52px] rounded-full bg-[var(--solid)] text-[var(--on-solid)] text-[15px] font-medium tap-scale">
- Stake
- </button>
- </div>
- `;
- backdrop.classList.add('open');
- }
-
- function confirmStake(sym) {
- const amt = parseFloat(document.getElementById('stakeModalInput').value) || 0;
- if (sym === 'TEA') {
- walletState.stakedTea += amt;
- document.getElementById('stakedHeroAmount').textContent = walletState.stakedTea.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
- }
- closeSheet();
- showToast(`Staked ${amt} ${sym}`);
- }
-
- function claimStakeRewards() {
- showToast('Claimed +$412.80');
- }
-
- function openLiquidityModal(pair) {
- const backdrop = document.getElementById('sheetBackdrop');
- document.getElementById('sheetBody').innerHTML = `
- <div>
- <h3 class="text-[18px] font-semibold text-[var(--ink-1)] text-center">${pair}</h3>
- <div class="mt-4 bg-[var(--surface-2)] rounded-[20px] p-4">
- <label class="text-[12px] text-[var(--ink-2)] block">Amount (USD)</label>
- <input type="number" value="1000" class="w-full bg-transparent text-[26px] font-semibold text-[var(--ink-1)] mt-1 outline-none" />
- </div>
- <button onclick="closeSheet(); showToast('Added to ${pair}');" class="mt-4 w-full h-[52px] rounded-full bg-[var(--solid)] text-[var(--on-solid)] text-[15px] font-medium tap-scale">
- Add Liquidity
- </button>
- </div>
- `;
- backdrop.classList.add('open');
- }
 
  function selectWalletAccount(addr, fullAddr) {
  walletState.address = addr;

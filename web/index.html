@@ -156,7 +156,7 @@
  Balance
  </span>
  <div class="mt-[4px] flex items-baseline justify-center gap-[8px] leading-none">
- <h1 id="portfolioTeaBalance" class="text-[42px] font-semibold text-[var(--ink-1)] tracking-[-0.035em] transition-transform balance-skeleton"></h1>
+ <h1 id="portfolioBalance" class="text-[42px] font-semibold text-[var(--ink-1)] tracking-[-0.035em] transition-transform balance-skeleton"></h1>
  <span class="text-[40px] font-normal text-[var(--ink-2)] tracking-[-0.02em]">
  USD
  </span>
@@ -631,89 +631,14 @@
  <!-- =================================================================== -->
  <!-- PAGE 3: STAKE -->
  <!-- =================================================================== -->
- <div id="page-Stake" class="tab-page soon-page px-[18px] pb-4">
+ <div id="page-Stake" class="tab-page soon-page min-h-[70vh] px-[18px] pb-4">
  <h2 class="mt-[18px] text-center text-[20px] font-semibold text-[var(--ink-1)] tracking-[-0.02em]">
  Stake
  </h2>
 
- <section class="mt-[16px] text-center flex flex-col items-center">
- <span class="text-[13.5px] font-medium text-[var(--ink-2)]">Staked</span>
- <div class="mt-[4px] flex items-baseline justify-center gap-[7px] leading-none">
- <span id="stakedHeroAmount" class="text-[36px] font-semibold text-[var(--ink-1)] tracking-[-0.03em]">12,450.00</span>
- <span class="text-[32px] font-normal text-[var(--ink-2)]">TEA</span>
- </div>
- <div class="mt-[8px] flex items-center gap-2 text-[13.5px]">
- <span class="px-2.5 py-0.5 rounded-full bg-emerald-500/15 text-emerald-700 font-semibold">+$412.80</span>
- <button onclick="claimStakeRewards()" class="text-[var(--ink-1)] font-semibold underline underline-offset-2 tap-scale">Claim</button>
- </div>
- </section>
-
- <div class="mt-[20px] flex flex-col gap-[14px]">
- <div class="relative w-full p-[18px] swap-card-shadow">
- <svg class="absolute inset-0 w-full h-full pointer-events-none" viewBox="0 0 357 156" preserveAspectRatio="none">
- <path d="M 30,0 L 138,0 C 158,0 166,4.5 178.5,4.5 C 191,4.5 199,0 219,0 L 327,0 A 30,30 0 0,1 357,30 L 357,126 A 30,30 0 0,1 327,156 L 219,156 C 199,156 191,151.5 178.5,151.5 C 166,151.5 158,156 138,156 L 30,156 A 30,30 0 0,1 0,126 L 0,30 A 30,30 0 0,1 30,0 Z" fill="var(--card)" />
- </svg>
- <div class="relative z-10 flex items-center justify-between">
- <div class="flex items-center gap-[12px]">
- <div class="w-[44px] h-[44px] rounded-full holo-orb flex items-center justify-center">
- <svg width="20" height="20" viewBox="0 0 24 24" fill="none">
- <circle cx="12" cy="7.2" r="2.4" fill="var(--orb-ink)" />
- <circle cx="16.8" cy="12" r="2.4" fill="var(--orb-ink)" />
- <circle cx="12" cy="16.8" r="2.4" fill="var(--orb-ink)" />
- <circle cx="7.2" cy="12" r="2.4" fill="var(--orb-ink)" />
- </svg>
- </div>
- <div>
- <div class="text-[15.5px] font-semibold text-[var(--ink-1)]">TEA Pool</div>
- <div class="text-[12.5px] text-[var(--ink-2)]">Instant Unstake</div>
- </div>
- </div>
- <span class="px-3 py-1 rounded-full bg-[var(--surface-3)] text-[var(--ink-1)] text-[13px] font-semibold">14.2%</span>
- </div>
-
- <div class="relative z-10 mt-[16px] flex items-center justify-between">
- <div>
- <span class="text-[12px] text-[var(--ink-2)] block">Active</span>
- <span class="text-[17px] font-semibold text-[var(--ink-1)]">8,200.00 <span class="text-[var(--ink-2)] font-normal">TEA</span></span>
- </div>
- <button onclick="openStakeModal('TEA Pool', '14.2%', 'TEA')" class="h-[40px] px-[20px] rounded-full bg-[var(--solid)] text-[var(--on-solid)] text-[13.5px] font-medium tap-scale">
- Stake
- </button>
- </div>
- </div>
-
- <div class="relative w-full p-[18px] swap-card-shadow">
- <svg class="absolute inset-0 w-full h-full pointer-events-none" viewBox="0 0 357 156" preserveAspectRatio="none">
- <path d="M 30,0 L 138,0 C 158,0 166,4.5 178.5,4.5 C 191,4.5 199,0 219,0 L 327,0 A 30,30 0 0,1 357,30 L 357,126 A 30,30 0 0,1 327,156 L 219,156 C 199,156 191,151.5 178.5,151.5 C 166,151.5 158,156 138,156 L 30,156 A 30,30 0 0,1 0,126 L 0,30 A 30,30 0 0,1 30,0 Z" fill="var(--card)" />
- </svg>
- <div class="relative z-10 flex items-center justify-between">
- <div class="flex items-center gap-[12px]">
- <div class="w-[44px] h-[44px] rounded-full bg-[var(--solid)] flex items-center justify-center">
- <svg width="20" height="17" viewBox="0 0 24 20" fill="none">
- <path d="M4.2 3.6C4.4 3.3 4.8 3.1 5.2 3.1H21.4C22.0 3.1 22.3 3.8 21.9 4.3L19.4 7.0C19.2 7.3 18.8 7.5 18.4 7.5H2.2C1.6 7.5 1.3 6.8 1.7 6.3L4.2 3.6Z" fill="#14F195" />
- <path d="M19.4 8.8C19.2 8.5 18.8 8.3 18.4 8.3H2.2C1.6 8.3 1.3 9.0 1.7 9.5L4.2 12.2C4.4 12.5 4.8 12.7 5.2 12.7H21.4C22.0 12.7 22.3 12.0 21.9 11.5L19.4 8.8Z" fill="#439DFD" />
- <path d="M4.2 14.0C4.4 13.7 4.8 13.5 5.2 13.5H21.4C22.0 13.5 22.3 14.2 21.9 14.7L19.4 17.4C19.2 17.7 18.8 17.9 18.4 17.9H2.2C1.6 17.9 1.3 17.2 1.7 16.7L4.2 14.0Z" fill="#9945FF" />
- </svg>
- </div>
- <div>
- <div class="text-[15.5px] font-semibold text-[var(--ink-1)]">Solana Pool</div>
- <div class="text-[12.5px] text-[var(--ink-2)]">Auto-Compound</div>
- </div>
- </div>
- <span class="px-3 py-1 rounded-full bg-[var(--surface-3)] text-[var(--ink-1)] text-[13px] font-semibold">7.4%</span>
- </div>
-
- <div class="relative z-10 mt-[16px] flex items-center justify-between">
- <div>
- <span class="text-[12px] text-[var(--ink-2)] block">Active</span>
- <span class="text-[17px] font-semibold text-[var(--ink-1)]">4,250.00 <span class="text-[var(--ink-2)] font-normal">SOL</span></span>
- </div>
- <button onclick="openStakeModal('Solana Pool', '7.4%', 'SOL')" class="h-[40px] px-[20px] rounded-full border border-[var(--hairline)] bg-[var(--card)] text-[var(--ink-1)] text-[13.5px] font-medium tap-scale">
- Stake
- </button>
- </div>
- </div>
- </div>
+ <p class="mt-[18px] text-center text-[13.5px] text-[var(--ink-2)]">
+ No staking pools are live in this build.
+ </p>
  <div class="soon-overlay" role="note" aria-label="Staking is coming soon">
  <div class="soon-card">
  <span class="soon-badge">COMING SOON</span>
@@ -726,104 +651,14 @@
  <!-- =================================================================== -->
  <!-- PAGE 4: LIQUIDITY -->
  <!-- =================================================================== -->
- <div id="page-Liquidity" class="tab-page soon-page px-[18px] pb-4">
+ <div id="page-Liquidity" class="tab-page soon-page min-h-[70vh] px-[18px] pb-4">
  <h2 class="mt-[18px] text-center text-[20px] font-semibold text-[var(--ink-1)] tracking-[-0.02em]">
  Liquidity
  </h2>
 
- <div class="mt-[16px] vault-strip rounded-[28px] p-[18px] flex items-center justify-between">
- <div>
- <span class="text-[12.5px] font-medium text-[var(--ink-2)]">Provided</span>
- <div class="text-[28px] font-semibold text-[var(--ink-1)] tracking-[-0.03em] mt-[2px]">$18,940.50</div>
- <div class="mt-[4px] flex items-center gap-1.5 text-[12.5px]">
- <span class="text-emerald-600 font-semibold">+$48.20</span>
- <span class="text-[var(--ink-2)]">24h</span>
- </div>
- </div>
-
- <button onclick="openLiquidityModal('SOL / USDT')" class="w-[52px] h-[52px] rounded-full holo-orb flex items-center justify-center shrink-0" aria-label="Add Liquidity">
- <svg width="19" height="19" viewBox="0 0 20 20" fill="none" stroke="var(--ink-1)" stroke-width="1.8" stroke-linecap="round">
- <line x1="10" y1="3.5" x2="10" y2="16.5"></line>
- <line x1="3.5" y1="10" x2="16.5" y2="10"></line>
- </svg>
- </button>
- </div>
-
- <div class="mt-[18px] flex flex-col gap-[14px]">
- <div class="relative w-full p-[18px] swap-card-shadow">
- <svg class="absolute inset-0 w-full h-full pointer-events-none" viewBox="0 0 357 166" preserveAspectRatio="none">
- <path d="M 30,0 L 138,0 C 158,0 166,4.5 178.5,4.5 C 191,4.5 199,0 219,0 L 327,0 A 30,30 0 0,1 357,30 L 357,136 A 30,30 0 0,1 327,166 L 219,166 C 199,166 191,161.5 178.5,161.5 C 166,161.5 158,166 138,166 L 30,166 A 30,30 0 0,1 0,136 L 0,30 A 30,30 0 0,1 30,0 Z" fill="var(--card)" />
- </svg>
-
- <div class="relative z-10 flex items-center justify-between">
- <div class="flex items-center gap-[10px]">
- <div class="flex items-center -space-x-2.5">
- <div class="w-[38px] h-[38px] rounded-full bg-[var(--solid)] ring-2 ring-[var(--ring)] flex items-center justify-center">
- <svg width="17" height="15" viewBox="0 0 24 20" fill="none">
- <path d="M4.2 3.6H21.4L19.4 7.5H2.2L4.2 3.6Z" fill="#14F195" />
- <path d="M19.4 8.8H2.2L4.2 12.7H21.4L19.4 8.8Z" fill="#439DFD" />
- <path d="M4.2 14.0H21.4L19.4 17.9H2.2L4.2 14.0Z" fill="#9945FF" />
- </svg>
- </div>
- <div class="w-[38px] h-[38px] rounded-full bg-[#26A17B] ring-2 ring-[var(--ring)] flex items-center justify-center text-[var(--on-solid)] font-bold text-[15px]">
- ₮
- </div>
- </div>
- <div>
- <div class="text-[15.5px] font-semibold text-[var(--ink-1)]">SOL / USDT</div>
- <div class="text-[12px] text-[var(--ink-2)]">TVL $14.8M</div>
- </div>
- </div>
- <span class="px-3 py-1 rounded-full bg-emerald-500/12 text-emerald-700 text-[12.5px] font-semibold">24.6%</span>
- </div>
-
- <div class="relative z-10 mt-[14px] pt-[12px] border-t border-[var(--hairline-soft)] flex items-center justify-between">
- <div>
- <span class="text-[11.5px] text-[var(--ink-2)] block">Position</span>
- <span class="text-[16px] font-semibold text-[var(--ink-1)]">$11,420.00</span>
- </div>
- <button onclick="openLiquidityModal('SOL / USDT')" class="h-[38px] px-[18px] rounded-full bg-[var(--solid)] text-[var(--on-solid)] text-[13px] font-medium tap-scale">
- + Add
- </button>
- </div>
- </div>
-
- <div class="relative w-full p-[18px] swap-card-shadow">
- <svg class="absolute inset-0 w-full h-full pointer-events-none" viewBox="0 0 357 166" preserveAspectRatio="none">
- <path d="M 30,0 L 138,0 C 158,0 166,4.5 178.5,4.5 C 191,4.5 199,0 219,0 L 327,0 A 30,30 0 0,1 357,30 L 357,136 A 30,30 0 0,1 327,166 L 219,166 C 199,166 191,161.5 178.5,161.5 C 166,161.5 158,166 138,166 L 30,166 A 30,30 0 0,1 0,136 L 0,30 A 30,30 0 0,1 30,0 Z" fill="var(--card)" />
- </svg>
-
- <div class="relative z-10 flex items-center justify-between">
- <div class="flex items-center gap-[10px]">
- <div class="flex items-center -space-x-2.5">
- <div class="w-[38px] h-[38px] rounded-full bg-[#F3BA2F] ring-2 ring-[var(--ring)] flex items-center justify-center">
- <svg width="18" height="18" viewBox="0 0 24 24" fill="none">
- <path d="M12 4.5L15.1 7.6L13.3 9.4L12 8.1L10.7 9.4L8.9 7.6L12 4.5ZM16.4 8.9L18.2 10.7L19.5 12L18.2 13.3L16.4 15.1L14.6 13.3L15.9 12L14.6 10.7L16.4 8.9ZM7.6 8.9L9.4 10.7L8.1 12L9.4 13.3L7.6 15.1L5.8 13.3L4.5 12L5.8 10.7L7.6 8.9ZM12 10.2L13.8 12L12 13.8L10.2 12L12 10.2ZM12 15.9L13.3 14.6L15.1 16.4L12 19.5L8.9 16.4L10.7 14.6L12 15.9Z" fill="#FFFFFF"/>
- </svg>
- </div>
- <div class="w-[38px] h-[38px] rounded-full bg-[#26A17B] ring-2 ring-[var(--ring)] flex items-center justify-center text-[var(--on-solid)] font-bold text-[15px]">
- ₮
- </div>
- </div>
- <div>
- <div class="text-[15.5px] font-semibold text-[var(--ink-1)]">BNB / USDT</div>
- <div class="text-[12px] text-[var(--ink-2)]">TVL $9.2M</div>
- </div>
- </div>
- <span class="px-3 py-1 rounded-full bg-[var(--surface-3)] text-[var(--ink-1)] text-[12.5px] font-semibold">19.4%</span>
- </div>
-
- <div class="relative z-10 mt-[14px] pt-[12px] border-t border-[var(--hairline-soft)] flex items-center justify-between">
- <div>
- <span class="text-[11.5px] text-[var(--ink-2)] block">Position</span>
- <span class="text-[16px] font-semibold text-[var(--ink-1)]">$7,520.50</span>
- </div>
- <button onclick="openLiquidityModal('BNB / USDT')" class="h-[38px] px-[18px] rounded-full border border-[var(--hairline)] bg-[var(--card)] text-[var(--ink-1)] text-[13px] font-medium tap-scale">
- + Add
- </button>
- </div>
- </div>
- </div>
+ <p class="mt-[18px] text-center text-[13.5px] text-[var(--ink-2)]">
+ No liquidity pools are live in this build.
+ </p>
  <div class="soon-overlay" role="note" aria-label="Liquidity is coming soon">
  <div class="soon-card">
  <span class="soon-badge">COMING SOON</span>
