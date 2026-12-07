@@ -98,11 +98,14 @@ Layered on top:
 
 ## Local run
 
+The relayer shares the root install, so run it from the repository root:
+
 ```bash
-cd relayer
-npm install            # or rely on the root node_modules — resolution walks up
-node server.js
+pnpm install
+pnpm relayer
 ```
+
+`node relayer/server.js` is equivalent. Running `npm install` inside `relayer/` is no longer needed and can hide a dependency that is missing from the root manifest.
 
 ## Deploy (Northflank)
 
