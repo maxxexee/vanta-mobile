@@ -1,9 +1,9 @@
 /**
  * Vanta Devnet Faucet — standalone service.
  *
- * Gives a judge whose wallet is empty enough SOL to try Shield, Shadow and
- * Ghost. It runs as its own process with its own wallet, deliberately
- * SEPARATE from the relayer:
+ * Gives a judge whose wallet is empty enough SOL to try the shielded deposit, a
+ * private send and a public withdrawal. It runs as its own process with its own
+ * wallet, deliberately SEPARATE from the relayer:
  *
  *  - The relayer pays NETWORK FEES from its fee float. It never grants funds.
  *  - This service pays GRANTS only, from faucet-keypair.json. Draining it is

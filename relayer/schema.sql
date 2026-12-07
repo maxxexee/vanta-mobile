@@ -10,11 +10,11 @@
 -- flow_source = 'relayer'; rows the client reports are marked 'client' and are
 -- only accepted after the signature is confirmed to exist on-chain.
 --
--- NOTE ON COVERAGE: Shadow and Ghost spends do NOT pass through the relayer.
--- The SDK requires feePayer == shielded owner, so X signs and submits those
--- itself. They reach this table via POST /tx/report and are marked unverified
--- until the on-chain lookup succeeds. That asymmetry is the whole reason the
--- per-leg receipt exists — see HANDOFF.md §3.1.
+-- NOTE ON COVERAGE: private sends and public withdrawals do NOT pass through
+-- the relayer. The SDK requires feePayer == shielded owner, so X signs and
+-- submits those itself. They reach this table via POST /tx/report and are marked
+-- unverified until the on-chain lookup succeeds. That asymmetry is the whole
+-- reason the per-leg receipt exists — see internal/HANDOFF.md §3.1.
 
 -- ── Transaction history ───────────────────────────────────────────────
 CREATE TABLE IF NOT EXISTS transactions (
@@ -50,7 +50,7 @@ CREATE TABLE IF NOT EXISTS transactions (
 
 -- ── Privacy migration: the relayer must not hold the payment graph ───────────
 -- AUDIT-2026-09-27 C2. `amount_atomic` and `counterparty` were written by
--- POST /tx/report (the amounts and recipients of Shadow/Ghost sends — exactly
+-- POST /tx/report (the amounts and recipients of private sends — exactly
 -- what the shielded pool hides) and by POST /fund. Rows are keyed by an
 -- identity address and were readable by anyone holding the shared token that
 -- shipped inside the APK, so unzipping the app handed over the graph the product

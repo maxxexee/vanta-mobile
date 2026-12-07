@@ -16,7 +16,8 @@ travelling alongside it.
 1. Helius Zolana SDK (@heliuslabs/zolana) - Apache-2.0
 ================================================================================
 
-The Zolana "Privacy Rings" TypeScript SDK backs Shield, Shadow and Ghost.
+The Zolana "Privacy Rings" TypeScript SDK backs the shielded deposit and the
+private sends.
 
   Upstream   https://github.com/helius-labs/zolana
   Version    0.3.0-alpha (tag v0.3.0-alpha, commit efed2ff)

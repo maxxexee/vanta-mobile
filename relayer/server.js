@@ -23,7 +23,7 @@
  *     address the row belongs to, with no shared secret involved. This is the
  *     fix for AUDIT-2026-09-27 C1: the history endpoints used to be token-gated,
  *     but the token ships inside the APK, so anyone who unzipped it could read
- *     the recipient and amount of every Shadow send. Because the read/write
+ *     the recipient and amount of every private send. Because the read/write
  *     proof uses the identity's OWN key — which never leaves the device — an
  *     extracted bundle grants nothing.
  *     · POST /tx/report  { signature, flow, actor, proof }
@@ -606,7 +606,7 @@ async function lookupSignature(signature) {
  *
  * Identity-gated, not token-gated: the caller must sign with the very key whose
  * history it is. A token would be useless here because the token ships in the
- * APK — that is exactly how the amounts and recipients of Shadow sends used to
+ * APK — that is exactly how the amounts and recipients of private sends used to
  * be readable by anyone who unzipped the bundle (AUDIT-2026-09-27 C1).
  *
  * Auth is checked BEFORE the configured check so an unsigned request gets an
@@ -634,10 +634,11 @@ app.get('/tx/:address', async (req, res) => {
 })
 
 /**
- * Client-reported transaction. Shadow, Ghost and plain sends never touch the
- * relayer (X pays its own fees), so this is how they reach the history — and it
- * is why they are stored as client-reported until the chain lookup confirms
- * them. `verified_on_chain` is the honest flag for the receipt UI.
+ * Client-reported transaction. Private sends, public withdrawals and plain SOL
+ * transfers never touch the relayer (X pays its own fees), so this is how they
+ * reach the history — and it is why they are stored as client-reported until
+ * the chain lookup confirms them. `verified_on_chain` is the honest flag for the
+ * receipt UI.
  *
  * Identity-signed, and it carries no amount and no recipient (AUDIT C1/C2). The
  * body is deliberately tiny: a signature, which flow it was, the address it

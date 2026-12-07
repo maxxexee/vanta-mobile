@@ -3,9 +3,9 @@
 Fee/rent sponsor for Zolana transactions.
 
 > **Why the app needs this at all:** the SDK requires `feePayer == shielded owner`
-> for spends, so the relayer cannot pay for a Shadow or Ghost. What it *does* pay
-> is registration rent and the Shield deposit's fee. Full scope table in
-> `HANDOFF.md` §2.4.
+> on the default ring, so the relayer cannot pay for a private send or a public
+> withdrawal there. What it *does* pay is registration rent and the shielded
+> deposit's fee. Full scope table in `internal/HANDOFF.md` §2.4.
 
 ## Endpoints
 
@@ -16,7 +16,7 @@ Fee/rent sponsor for Zolana transactions.
 | GET | `/address` | public | Relayer pubkey. |
 | POST | `/relay` | fee payer + allowlist | Fill the relayer's signer slot and submit a v1 tx. |
 | GET | `/tx/:address` | identity proof | Transaction history for one address. |
-| POST | `/tx/report` | identity proof | Report a tx the relayer never saw (Shadow/Ghost/send). |
+| POST | `/tx/report` | identity proof | Report a tx the relayer never saw (a send or a withdrawal). |
 | GET | `/names/:name` | public | Resolve `ai.vanta` → owner address. |
 | GET | `/names/available/:name` | public | Availability + validation reason. |
 | GET | `/names/owned/:address` | public | Handles owned by an address. |
@@ -29,10 +29,11 @@ skips them.
 
 1. **Transaction history.** The relayer is the authoritative observer of every
 tx it sponsors, so it writes the row itself rather than trusting the client.
-   **Coverage caveat:** Shadow and Ghost spends never touch the relayer (the SDK
-   requires `feePayer == shielded owner`, so X pays its own fees). Those arrive
-   via `POST /tx/report` and are stored as client-reported until the on-chain
-   lookup confirms them — that's what `verified_on_chain` records.
+   **Coverage caveat:** private sends and public withdrawals never touch the
+   relayer (the SDK requires `feePayer == shielded owner`, so X pays its own
+   fees). Those arrive via `POST /tx/report` and are stored as client-reported
+   until the on-chain lookup confirms them — that's what `verified_on_chain`
+   records.
 2. **The `.vanta` name registry.** A handle resolves to a Vanta shielded
    identity. It is an app-level registry, not on-chain: SNS owns `.sol` and there
    is no `.vanta` TLD. It is a lookup convenience and must never be marketed as a

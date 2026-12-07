@@ -42,8 +42,8 @@ reads fast enough to turn this into a false failure.
 | | v1 (default ring) | v2 (custom ring) |
 |---|---|---|
 | Shield | public wallet → SPP note | public wallet → **ring** note |
-| Shadow | owner X pays the fee | **relayer pays**, X co-signs |
-| Ghost | owner X pays the fee | **relayer pays**, X co-signs |
+| Private send to a Vanta wallet | owner X pays the fee | **relayer pays**, X co-signs |
+| Public withdrawal | owner X pays the fee | **relayer pays**, X co-signs |
 | Per-user spend identity on chain | yes, reused (`account[0]`) | **no**; a shared relayer address pays |
 | X needs SOL | yes (`/fund` float) | no |
 | Ring auditor can open the transfer | n/a | **yes, permanently** |
@@ -53,12 +53,12 @@ the ring (`Utxo.ringProgramId === VITE_RING_PROGRAM_ID`). A pre-ring balance kee
 working through the v1 builders instead of failing against an empty ring:
 
 - **Shield** always deposits into the ring when the build has one.
-- **Shadow** uses `inputs: 'ring-or-default'`, so a note that predates the ring
-  migrates into it instead of being stranded.
-- **Ghost** needs ring-bound inputs (the SDK's withdrawal builder only spends
-  them). A wallet with only v1 notes stays on the v1 withdrawal path until a
-  Shadow migrates the balance. The receipt records which rail ran, not which one
-  was configured.
+- **A private send** uses `inputs: 'ring-or-default'`, so a note that predates
+  the ring migrates into it instead of being stranded.
+- **A public withdrawal** needs ring-bound inputs (the SDK's withdrawal builder
+  only spends them). A wallet with only v1 notes stays on the v1 withdrawal path
+  until a private send migrates the balance. The receipt records which rail ran,
+  not which one was configured.
 
 ## Verified on devnet
 
@@ -68,8 +68,8 @@ working through the v1 builders instead of failing against an empty ring:
 | Sync of ring-bound notes | 3 notes, all tagged with the ring program id |
 | Direct ring transfer, relayer fee payer | `3wqSWVYE…YXB` — `err: null`, fee payer `FhV7cyfV…uRk7`, owner co-signs |
 | Same transfer through the app's `/relay` wire | `2qJFj5CW…Vkbq` — 200, `err: null`, fee payer is the relayer |
-| Shadow from the APK (emulator), relayer-paid | `4ucu98jH…Ptgpap` — finalized, `err: null`, slot 512979955 |
-| Ghost from the APK (emulator), relayer-paid | `4aiLF66u…VxYajQ` — finalized, `err: null`, slot 512980998 |
+| Private send from the APK (emulator), relayer-paid | `4ucu98jH…Ptgpap` — finalized, `err: null`, slot 512979955 |
+| Public withdrawal from the APK (emulator), relayer-paid | `4aiLF66u…VxYajQ` — finalized, `err: null`, slot 512980998 |
 
 The `/relay` run caught two real defects that would have blocked every ring send,
 both fixed in `relayer/server.js`:
@@ -86,9 +86,10 @@ both fixed in `relayer/server.js`:
 A third defect showed up only when the app itself sent: **`hasRingNotes()` could
 never be true.** It read `wallet.utxos()`, and the SDK hands back copies without
 the `ringProgramId` field — the ring binding is only visible through
-`ringBalances()`. So a funded ring wallet took the v1 branch and Shadow/Ghost died
-with `WALLET_BUILD_TRANSFER`. It now asks `ringBalances()`, and the private-state
-signature includes ring totals so the post-send poll can see a ring spend land.
+`ringBalances()`. So a funded ring wallet took the v1 branch and both spend
+paths died with `WALLET_BUILD_TRANSFER`. It now asks `ringBalances()`, and the
+private-state signature includes ring totals so the post-send poll can see a
+ring spend land.
 
 ### Known gap: the program allowlist does not actually run
 
@@ -111,9 +112,10 @@ is pinned in `ring.toml`.
 
 So a v2 receipt says, on the receipt and in the "What leaks" sheet:
 
-- the amount stays hidden on a Shadow (the recipient does not: on a confidential ring the
-  view tag is derived from it, which links funder and recipient — see the README section on
-  byte 221; this deployment's own tags have not been decoded field by field yet),
+- the amount stays hidden on a private send (the recipient does not: on a
+  confidential ring the view tag is derived from it, which links funder and
+  recipient — see the README section on byte 221; this deployment's own tags
+  have not been decoded field by field yet),
 - the spend no longer carries a reusable per-user identity,
 - and the ring auditor can still open the transfer.
 
@@ -182,7 +184,7 @@ reclaimable with `solana program close --buffers` if an upload is interrupted.
   build.
 - **Run on an emulator, not a phone.** On an Android emulator with the flag set,
   a ring deposit landed, a cold launch synced it (`private balances Array(1)`,
-  screen `0.050 SOL`), and Shadow and Ghost both completed from the APK against a
+  screen `0.050 SOL`), and both spend paths completed from the APK against a
   local relayer with `RELAYER_RING_PROGRAM` set — reached over `http://localhost:3011`
   plus `adb reverse`, because the shell blocks cleartext to anything else. That is
   an emulator, not a phone: no biometric gate ran (the emulator has no screen

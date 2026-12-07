@@ -162,8 +162,9 @@ export async function markConfirmed(signature, { slot = null, blockTime = null, 
 
 /**
  * Flag whether a client-reported row was confirmed to exist on-chain. This is
- * the flag the receipt UI keys off: a Shadow row that is not verified_on_chain
- * must never be presented with the same confidence as a Shield.
+ * the flag the receipt UI keys off: a client-reported send row that is not
+ * verified_on_chain must never be presented with the same confidence as a
+ * deposit the relayer observed itself.
  */
 export async function setVerifiedOnChain(signature, verified, actor) {
   const pool = getPool()
