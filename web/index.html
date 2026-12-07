@@ -37,7 +37,13 @@
  (function () {
  try {
  if (localStorage.getItem('vanta-onboarded')) return;
- location.replace('./onboarding.html');
+ // A share link has to survive onboarding, or a guest who opens a pot link
+ // lands in a wallet with no idea which pot it was. A guest with no wallet
+ // still sees the pot page first: it carries the account CTA, so someone
+ // outside Vanta can read the ask before being asked to sign up.
+ var params = new URLSearchParams(location.search);
+ if (params.has('pot') || params.has('gift')) return;
+ location.replace('./onboarding.html' + location.search);
  } catch (e) {}
  })();
  </script>
@@ -98,7 +104,7 @@
  </div>
 
  <!-- Floating Status Feedback Pill -->
- <div id="toast" class="toast-pill absolute top-4 left-1/2 z-50 bg-[var(--solid)] text-[var(--on-solid)] text-[12px] font-medium px-4 py-2 rounded-full shadow-lg flex items-center gap-2 whitespace-nowrap">
+ <div id="toast" class="toast-pill absolute top-4 left-1/2 z-[300] bg-[var(--solid)] text-[var(--on-solid)] text-[12px] font-medium px-4 py-2 rounded-full shadow-lg flex items-center gap-2 whitespace-nowrap">
  <span class="w-2 h-2 rounded-full bg-emerald-400"></span>
  <span id="toastText">Action completed</span>
  </div>

@@ -20,7 +20,8 @@ import { savePersistedWallet } from '@heliuslabs/spr/wallet'
 import { SignedTeePolicy } from '@heliuslabs/spr/client'
 import * as kit from '@solana/kit'
 import { ed25519 } from '@noble/curves/ed25519.js'
-import { currentWallet, ensureShieldedIdentity } from '../core/identity.js'
+import { base58Encode, currentWallet, ensureShieldedIdentity } from '../core/identity.js'
+import { claimTextFromSeed, seedFromClaimText, shareSeed } from '../core/shareKeys.js'
 import { relayerFetch, faucetFetch } from '../core/config.js'
 import { USDC_MINTS, USDT_MINT, fetchHoldings } from '../core/portfolio.js'
 import {
@@ -205,21 +206,30 @@ async function rpcRequest(method, params, timeout = 30000) {
 }
 
 /**
- * The send transaction is paid for by X, not the relayer, and only X's slot can
- * be signed here. Sign every slot this device owns, refuse a message that needs
- * someone else's key, and return the wire encoding the RPC expects.
+ * Sign every slot this device owns, refuse a message that needs someone else's
+ * key, and return the wire encoding the RPC expects.
  */
-function signOwnerTransaction(compiledTx) {
+function signTransaction(compiledTx, signers) {
   const messageBytes = new Uint8Array(compiledTx.messageBytes)
   const signatures = { ...compiledTx.signatures }
+  const seedByAddress = new Map(signers.map((entry) => [entry.address, entry.seed]))
   for (const [addr, sig] of Object.entries(signatures)) {
-    if (addr === runtime.xAddress) {
-      signatures[addr] = ed25519.sign(messageBytes, runtime.xSeed)
+    const seed = seedByAddress.get(addr)
+    if (seed) {
+      signatures[addr] = ed25519.sign(messageBytes, seed)
     } else if (!sig || sig.every((byte) => byte === 0)) {
-      throw new Error('This send needs a signature this device can not produce')
+      throw new Error('This transaction needs a signature this device can not produce')
     }
   }
   return kit.getBase64EncodedWireTransaction({ messageBytes, signatures })
+}
+
+/**
+ * The send transaction is paid for by X, not the relayer, so only X's slot is
+ * signed besides the sender's.
+ */
+function signOwnerTransaction(compiledTx) {
+  return signTransaction(compiledTx, [{ address: runtime.xAddress, seed: runtime.xSeed }])
 }
 
 async function submitSignedTransaction(wireBase64) {
@@ -490,6 +500,149 @@ async function ensureFloat() {
   }
 }
 
+// ── Shares (pots and gift links) ─────────────────────────────────────────────
+// A share is a shielded identity of its own, derived from the seed that owns
+// the notes. It is not a second wallet to back up: the derivation is the backup.
+//
+// The share's owner address never pays. X is the fee payer for a spend, because
+// X already holds the float, and both keys exist on this device.
+
+const SHARE_SNAPSHOT_PREFIX = 'vanta-share'
+
+function buildShare(kind, code, claimText) {
+  if (!runtime) throw new Error('The engine is not ready')
+  const seed = claimText ? seedFromClaimText(claimText) : shareSeed(runtime.xSeed, kind, code)
+  const keypair = zk.ShieldedKeypair.fromKeypair(zk.SigningKey.fromEd25519Bytes(seed))
+  return {
+    seed,
+    keypair,
+    keys: zk.LocalKeys.fromKeypair(keypair, runtime.client.proofService),
+    owner: base58Encode(ed25519.getPublicKey(seed)),
+    shielded: String(keypair.shieldedAddress().solanaAddress()),
+  }
+}
+
+function shareSnapshotStore(share) {
+  const key = `${SHARE_SNAPSHOT_PREFIX}:${share.owner}`
+  return {
+    load: async () => localStorage.getItem(key) || undefined,
+    save: async (snapshot) => localStorage.setItem(key, snapshot),
+  }
+}
+
+async function openShare(kind, code, claimText) {
+  const share = buildShare(kind, code, claimText)
+  const store = shareSnapshotStore(share)
+  const cipher = zk.walletSnapshotCipher(share.keypair)
+  let wallet = null
+  try {
+    wallet = await zk.loadPersistedWallet({ store, cipher })
+  } catch (err) {
+    console.warn('[engine] could not restore a share snapshot:', err?.message || err)
+  }
+  return {
+    ...share,
+    store,
+    cipher,
+    wallet: wallet ?? new zk.Wallet({ identity: share.keypair.shieldedAddress() }),
+  }
+}
+
+async function readShareTotals(share) {
+  await zk.syncPersistedWallet({
+    client: runtime.client,
+    wallet: share.wallet,
+    keys: share.keys,
+    store: share.store,
+    cipher: share.cipher,
+  })
+  const totals = new Map()
+  for (const entry of share.wallet.balances()) {
+    const mint = String(entry.mint)
+    totals.set(mint, (totals.get(mint) ?? 0n) + BigInt(entry.amount))
+  }
+  return [...totals].map(([mint, amount]) => {
+    const info = ASSET_INFO[mint]
+    return {
+      mint,
+      symbol: info?.symbol ?? `${mint.slice(0, 4)}…`,
+      amount: Number(amount) / 10 ** (info?.decimals ?? 0),
+      decimals: info?.decimals ?? 0,
+    }
+  })
+}
+
+function shareRow(rows, symbol) {
+  const wanted = { SOL: ['SOL'], USDC: ['USDC', 'DUSDC'], USDT: ['USDT'] }[
+    String(symbol || '').toUpperCase()
+  ]
+  const row = wanted && rows.find((entry) => wanted.includes(entry.symbol.toUpperCase()))
+  if (!row) throw new Error(`No ${symbol || 'balance'} in this share`)
+  return row
+}
+
+/**
+ * Move a share's balance out. A private transfer keeps it inside the pool; a
+ * withdrawal names a public address. `claimText` is how a gift link supplies
+ * the identity: without it the share is derived from this wallet's own seed.
+ */
+async function spendShare({ kind, code, claimText, symbol, amount, recipient, route }) {
+  await engine.init()
+  const share = await openShare(kind, code, claimText)
+  const rows = await readShareTotals(share)
+  const row = shareRow(rows, symbol)
+  const value = Number(amount)
+  if (!(value > 0)) throw new Error('Enter an amount')
+  const rawAmount = BigInt(value.toFixed(row.decimals).replace('.', ''))
+  if (rawAmount <= 0n) throw new Error('Enter an amount')
+
+  let held = 0n
+  for (const entry of share.wallet.balances()) {
+    if (String(entry.mint) === String(row.mint)) held += BigInt(entry.amount)
+  }
+  if (rawAmount > held) throw new Error(`Not enough ${row.symbol}`)
+
+  const destination = String(recipient || '').trim()
+  if (!destination) throw new Error('Add a recipient')
+
+  const params = {
+    client: runtime.client,
+    wallet: share.wallet,
+    keys: share.keys,
+    feePayer: runtime.xAddress,
+    recipient: destination,
+    asset: row.mint,
+    amount: rawAmount,
+  }
+  const compiled =
+    route === 'public'
+      ? await zk.buildWithdrawalTransaction(params)
+      : await zk.buildTransferTransaction(params)
+  const wire = signTransaction(compiled, [
+    { address: runtime.xAddress, seed: runtime.xSeed },
+    { address: share.owner, seed: share.seed },
+  ])
+  const signature = await submitSignedTransaction(wire)
+  const confirmed = await confirmSignature(signature)
+
+  // The notes this spend consumed live only in memory until saved.
+  await savePersistedWallet({
+    wallet: share.wallet,
+    store: share.store,
+    cipher: share.cipher,
+  }).catch((err) => {
+    console.warn('[engine] could not save the share note:', err?.message || err)
+  })
+
+  return {
+    signature,
+    confirmed,
+    route: route === 'public' ? 'public' : 'private',
+    symbol: row.symbol,
+    amount: Number(rawAmount) / 10 ** row.decimals,
+  }
+}
+
 export const engine = {
   get() {
     return { ...state }
@@ -565,7 +718,7 @@ export const engine = {
       // after this point (registration, float, the first private sync), and each
       // of those sets its own stage text so nothing claims to be done while it
       // is still running.
-      set({ ready: true, shielded })
+      set({ ready: true, shielded, xAddress: signer.address })
 
       // The last successful read paints before the indexer answers, so the
       // page has real numbers in the first frame instead of a skeleton for
@@ -894,6 +1047,60 @@ export const engine = {
       symbol: row.symbol,
       amount: Number(rawAmount) / 10 ** decimals,
     }
+  },
+
+  /**
+   * Register a share identity under its owner address. The relayer pays, so a
+   * pot costs the host a signature and nothing else. `claim` is the gift
+   * link's material and must only ever travel in that link.
+   */
+  async createShare({ kind, code } = {}) {
+    await engine.init()
+    const share = buildShare(kind, code, null)
+    const relayer = await relayerFetch('/address')
+      .then((res) => res.json())
+      .then((data) => data?.address || '')
+    if (!relayer) throw new Error('The relayer has no fee payer')
+    const registration = await zk.buildRegistrationTransaction({
+      client: runtime.client,
+      owner: share.owner,
+      address: share.keypair.shieldedAddress(),
+      payer: relayer,
+    })
+    if (registration !== undefined) {
+      const signature = await relayTx(registration, [{ address: share.owner, seed: share.seed }])
+      // A transfer built against an unconfirmed record falls back to a public
+      // withdrawal, which would leave a gift with no notes to claim. Wait for
+      // the chain before the caller moves any money onto this identity.
+      if (!(await confirmSignature(signature))) {
+        throw new Error('The share is registered but the network has not confirmed it')
+      }
+    }
+    return {
+      owner: share.owner,
+      shielded: share.shielded,
+      claim: claimTextFromSeed(share.seed),
+    }
+  },
+
+  /**
+   * Read what a share holds. Only a holder of the derivation can do this, which
+   * is why a pot's running total is the host's alone.
+   */
+  async shareBalances({ kind, code, claim } = {}) {
+    await engine.init()
+    const share = await openShare(kind, code, claim)
+    return readShareTotals(share)
+  },
+
+  /** Move a share's balance back into the private pool. */
+  async transferFromShare({ kind, code, claim, symbol, amount, recipient } = {}) {
+    return spendShare({ kind, code, claimText: claim, symbol, amount, recipient, route: 'private' })
+  },
+
+  /** Move a share's balance out to a public address. */
+  async withdrawFromShare({ kind, code, claim, symbol, amount, recipient } = {}) {
+    return spendShare({ kind, code, claimText: claim, symbol, amount, recipient, route: 'public' })
   },
 
   sync: syncPrivate,

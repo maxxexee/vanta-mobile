@@ -1430,7 +1430,9 @@
         } catch (err) {
           /* private-mode storage: the wallet still opens */
         }
-        window.location.replace('./index.html');
+        // Carry a share link back to the wallet: onboarding may be the first
+        // thing a guest sees after opening a pot or gift link.
+        window.location.replace('./index.html' + location.search);
       };
 
       document.addEventListener('DOMContentLoaded', function () {
@@ -1524,7 +1526,7 @@
       };
 
       window.enterWallet = function () {
-        location.assign('./index.html');
+        location.assign('./index.html' + location.search);
       };
 
       window.resetOnboarding = function () {
@@ -1723,7 +1725,7 @@
           }
           stagedBackup = null;
           result.textContent = 'Restored. Opening…';
-          location.replace('./index.html');
+          location.replace('./index.html' + location.search);
         } catch (err) {
           result.textContent = err?.message || 'Could not restore the backup';
         }

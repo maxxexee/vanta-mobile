@@ -2350,16 +2350,21 @@ function paintPortfolio(snapshot) {
 }
 
  // =========================================================================
-// POTS (SEALED GROUP GIFTS) AND GIFT LINKS
+// POTS AND GIFT LINKS
 // =========================================================================
-// Pots and gifts are kept in localStorage so the share link works when opened
-// in another tab on the same origin. A real build reads these from the pool
-// program and the relayer; this build keeps them local, so a link only resolves
-// on the machine that created it.
+// A pot is a shielded identity of its own, derived from the wallet seed (see
+// core/shareKeys.js). Guests pay its owner address with a private transfer, and
+// only the host can read what it holds, because only the host has the
+// derivation. There is no local ledger: the number on the card is a chain read.
+//
+// A gift link carries the claim key. The sender moves the amount onto a fresh
+// identity before the link exists, so whoever opens the link can withdraw it.
 
 const POTS_KEY = 'vanta-pots';
-const GIFTS_KEY = 'vanta-gifts';
 const POTS_INTRO_KEY = 'vanta-pots-intro';
+
+/** Last balance read per pot owner, so a card paints before the indexer answers. */
+const potBalances = new Map();
 
 function readStore(key) {
   try {
@@ -2378,33 +2383,75 @@ function writeStore(key, value) {
   }
 }
 
-function makeShareCode() {
-  const chars = 'abcdefghijkmnpqrstuvwxyz23456789';
-  let out = '';
-  for (let i = 0; i < 6; i += 1) out += chars[Math.floor(Math.random() * chars.length)];
-  return out;
+function shareBase() {
+  return `${location.origin}${location.pathname}`;
 }
 
-function shareUrl(kind, code) {
-  return `${location.origin}${location.pathname}?${kind}=${code}`;
+/**
+ * Shares are identified by these query keys (`core/shareKeys.js` is the
+ * parser). A guest opening one must get the share page even with no wallet.
+ */
+function hasShareLink(search = location.search) {
+  const params = new URLSearchParams(search);
+  return params.has('pot') || params.has('gift');
 }
 
-function guestId() {
-  let id = sessionStorage.getItem('vanta-guest');
-  if (!id) {
-    id = 'g' + Math.random().toString(36).slice(2, 8);
-    sessionStorage.setItem('vanta-guest', id);
+/**
+ * Whether this device has a Vanta wallet, which is what paying requires. The
+ * onboarded flag alone can outlive a cleared key store, so a resolved absence
+ * of keys (`vantaNoWallet`) wins over it.
+ */
+function registeredOnVanta() {
+  if (window.vantaWalletAddress) return true;
+  if (window.vantaNoWallet) return false;
+  try {
+    return Boolean(localStorage.getItem('vanta-onboarded'));
+  } catch (err) {
+    return false;
   }
-  return id;
 }
 
-function potTotal(pot) {
-  return pot.contributions.reduce((sum, c) => sum + c.amount, 0);
+/** The account fallback a guest with no wallet gets on the share page. */
+function startRegistration() {
+  location.href = './onboarding.html' + location.search;
+}
+
+/** A claimed gift link holds nothing, so the address bar should not keep it. */
+function forgetSpentGift() {
+  try {
+    const url = new URL(location.href);
+    url.searchParams.delete('gift');
+    url.searchParams.delete('a');
+    url.searchParams.delete('k');
+    url.searchParams.delete('n');
+    history.replaceState(null, '', url.pathname + url.search);
+  } catch (err) {
+    // An address bar that keeps the old link is cosmetic.
+  }
+}
+
+function potLink(pot) {
+  const shares = window.vantaShares;
+  if (!shares) return '';
+  return shares.buildShareLink(shareBase(), {
+    kind: 'pot',
+    owner: pot.owner,
+    title: pot.title,
+    target: pot.target,
+    token: pot.token
+  });
+}
+
+/** The pot's balance in its own token, from the last successful read. */
+function potAmount(pot) {
+  const rows = potBalances.get(pot.owner) || [];
+  const row = rows.find((entry) => entry.symbol === pot.token);
+  return row ? row.amount : 0;
 }
 
 function potUsd(pot) {
   const tok = walletState.tokens[pot.token];
-  return potTotal(pot) * (tok ? tok.usdRate : 1);
+  return potAmount(pot) * (tok ? tok.usdRate : 1);
 }
 
 function hasSeenPotsIntro() {
@@ -2423,7 +2470,7 @@ function renderPotsIntro(next) {
       </div>
       <h3 class="mt-3 text-[20px] font-semibold text-[var(--ink-1)] tracking-[-0.025em]">One link people add to.</h3>
       <p class="mt-2 text-[13.5px] text-[var(--ink-2)] leading-[1.48]">
-        Start a pot for a group gift, a split, or a shared bill. Everyone chips in from their shielded balance, so no one has to share their wallet history.
+        Start a pot for a group gift, a split, or a shared bill. Everyone chips in with a private transfer, so no one has to share their wallet history.
       </p>
 
       <div class="mt-4 text-left bg-[var(--surface-2)] border border-[var(--hairline)] rounded-[24px] p-4 flex flex-col gap-3 text-[13px]">
@@ -2437,22 +2484,17 @@ function renderPotsIntro(next) {
         <div class="flex items-start gap-3">
           <span class="w-6 h-6 rounded-full bg-[var(--card)] border border-[var(--hairline)] text-[11.5px] font-bold text-[var(--ink-1)] flex items-center justify-center shrink-0 mt-0.5">2</span>
           <div>
-            <div class="font-semibold text-[var(--ink-1)]">Everyone with the link sees the total</div>
-            <div class="text-[12px] text-[var(--ink-2)]">Live running total and how many people chipped in.</div>
+            <div class="font-semibold text-[var(--ink-1)]">Guests pay the pot, not you</div>
+            <div class="text-[12px] text-[var(--ink-2)]">The link carries the pot's own address, so no one needs yours.</div>
           </div>
         </div>
         <div class="flex items-start gap-3">
           <span class="w-6 h-6 rounded-full bg-[var(--card)] border border-[var(--hairline)] text-[11.5px] font-bold text-[var(--accent-text)] flex items-center justify-center shrink-0 mt-0.5">3</span>
           <div>
-            <div class="font-semibold text-[var(--ink-1)]">Nobody sees who gave what</div>
-            <div class="text-[12px] text-[var(--ink-2)]">Individual contributions stay hidden from the group.</div>
+            <div class="font-semibold text-[var(--ink-1)]">Only you see the total</div>
+            <div class="text-[12px] text-[var(--ink-2)]">Contributions are private, and the pot's balance decrypts only for its host.</div>
           </div>
         </div>
-      </div>
-
-      <div class="mt-3 px-3.5 py-2.5 rounded-[16px] bg-[var(--surface-3)] border border-[var(--hairline-soft)] flex items-center gap-2 text-[11.5px] text-[var(--ink-2)] text-left">
-        <span class="w-1.5 h-1.5 rounded-full bg-amber-400 shrink-0"></span>
-        <span>This build stores pots on this device only and moves no funds.</span>
       </div>
 
       <button onclick="dismissPotsIntro('${next}')" class="mt-4 w-full h-[54px] rounded-full bg-[var(--solid)] text-[var(--on-solid)] text-[15px] font-semibold tracking-[-0.01em] tap-scale">
@@ -2483,6 +2525,21 @@ function renderPotsStrip() {
   if (label) label.textContent = 'Pots';
 }
 
+/** Re-read every pot this device hosts. A failed read keeps the last number. */
+async function refreshPotBalances() {
+  const engine = window.vantaEngine;
+  if (!engine?.shareBalances) return;
+  const pots = Object.values(readStore(POTS_KEY));
+  await Promise.all(pots.map(async (pot) => {
+    try {
+      potBalances.set(pot.owner, await engine.shareBalances({ kind: 'pot', code: pot.code }));
+    } catch (err) {
+      // A pot that cannot be read right now is not a pot that lost money.
+    }
+  }));
+  renderPotsStrip();
+}
+
 function openPotsList(bypassIntro = false) {
   if (!bypassIntro && !hasSeenPotsIntro()) {
     renderPotsIntro('list');
@@ -2490,28 +2547,26 @@ function openPotsList(bypassIntro = false) {
   }
   const pots = Object.values(readStore(POTS_KEY)).sort((a, b) => b.createdAt - a.createdAt);
   const rows = pots.length
-    ? pots.map((pot) => {
-        const count = pot.contributions.length;
-        return `
+    ? pots.map((pot) => `
       <button onclick="openPotDetail('${pot.code}')" class="w-full text-left p-3.5 rounded-[20px] bg-[var(--surface-2)] tap-scale">
         <div class="flex items-center justify-between gap-3">
           <span class="text-[14.5px] font-semibold text-[var(--ink-1)] truncate">${escapeText(pot.title)}</span>
-          <span class="text-[13.5px] font-semibold text-[var(--ink-1)] shrink-0">${potTotal(pot).toLocaleString('en-US')} ${pot.token}</span>
+          <span class="text-[13.5px] font-semibold text-[var(--ink-1)] shrink-0">${potAmount(pot).toLocaleString('en-US')} ${pot.token}</span>
         </div>
-        <div class="text-[12px] text-[var(--ink-2)] mt-0.5">${count} ${count === 1 ? 'giver' : 'givers'}${pot.status === 'closed' ? ' · closed' : ''}</div>
-      </button>`;
-      }).join('')
+        <div class="text-[12px] text-[var(--ink-2)] mt-0.5">${pot.status === 'closed' ? 'Closed' : 'Collecting'}</div>
+      </button>`).join('')
     : '<p class="text-[13px] text-[var(--ink-2)] text-center py-6">No pots yet. A pot is one link people add to.</p>';
 
   document.getElementById('sheetBody').innerHTML = `
     <div>
       <h3 class="text-[18px] font-semibold text-[var(--ink-1)] text-center">Pots</h3>
-      <p class="text-[12.5px] text-[var(--ink-2)] text-center mt-0.5">One link people add to. Everyone with it sees the total.</p>
+      <p class="text-[12.5px] text-[var(--ink-2)] text-center mt-0.5">One link people add to. Only you see the total.</p>
       <div class="mt-4 flex flex-col gap-2.5">${rows}</div>
       <button onclick="openCreatePot(true)" class="mt-4 w-full h-[52px] rounded-full bg-[var(--solid)] text-[var(--on-solid)] text-[15px] font-medium tap-scale">New pot</button>
     </div>
   `;
   document.getElementById('sheetBackdrop').classList.add('open');
+  refreshPotBalances();
 }
 
 function openCreatePot(bypassIntro = false) {
@@ -2522,7 +2577,7 @@ function openCreatePot(bypassIntro = false) {
   document.getElementById('sheetBody').innerHTML = `
     <div>
       <h3 class="text-[18px] font-semibold text-[var(--ink-1)] text-center">New pot</h3>
-      <p class="text-[12.5px] text-[var(--ink-2)] text-center mt-0.5">One link people add to. You can close it at any time.</p>
+      <p class="text-[12.5px] text-[var(--ink-2)] text-center mt-0.5">One link people add to. You can move it out at any time.</p>
 
       <label class="block text-[12px] text-[var(--ink-2)] mt-4">Title</label>
       <input id="potTitle" maxlength="40" placeholder="Mum's send-off" class="w-full mt-1 h-[46px] px-4 rounded-[16px] bg-[var(--surface-2)] text-[14.5px] text-[var(--ink-1)] outline-none" />
@@ -2547,49 +2602,57 @@ function openCreatePot(bypassIntro = false) {
   document.getElementById('sheetBackdrop').classList.add('open');
 }
 
-function createPot() {
+// A pot is registered on chain, which is one sponsored transaction. The record
+// kept here is the title and the target: the money is never in this store.
+async function createPot() {
   const title = (document.getElementById('potTitle').value || '').trim();
   if (!title) {
     showToast('Give the pot a title');
     return;
   }
-  const targetRaw = parseFloat(document.getElementById('potTarget').value);
-  const pots = readStore(POTS_KEY);
-  const code = makeShareCode();
-
-  pots[code] = {
-    code,
-    title,
-    target: targetRaw > 0 ? targetRaw : null,
-    token: document.getElementById('potToken').value,
-    createdAt: Date.now(),
-    contributions: [],
-    status: 'open'
-  };
-  writeStore(POTS_KEY, pots);
-  renderPotsStrip();
-  openPotDetail(code);
-}
-
-function openPotDetail(code) {
-  const pot = readStore(POTS_KEY)[code];
-  if (!pot) {
-    showToast('Pot not found');
+  const shares = window.vantaShares;
+  const engine = window.vantaEngine;
+  if (!shares || !engine?.createShare) {
+    showToast('The privacy engine is not ready');
     return;
   }
-  const total = potTotal(pot);
-  const givers = pot.contributions.length;
+  const targetRaw = parseFloat(document.getElementById('potTarget').value);
+  const token = document.getElementById('potToken').value;
+  const code = shares.makeShareCode();
+  showToast('Registering the pot…');
+  try {
+    const share = await engine.createShare({ kind: 'pot', code });
+    const pots = readStore(POTS_KEY);
+    pots[code] = {
+      code,
+      owner: share.owner,
+      title,
+      target: targetRaw > 0 ? targetRaw : null,
+      token,
+      createdAt: Date.now(),
+      status: 'open'
+    };
+    writeStore(POTS_KEY, pots);
+    renderPotsStrip();
+    openPotDetail(code);
+  } catch (err) {
+    showToast(err?.message || 'Could not create the pot');
+  }
+}
+
+function paintPotDetail(pot) {
+  const total = potAmount(pot);
   const progress = pot.target ? Math.min(100, Math.round((total / pot.target) * 100)) : 0;
-  const link = shareUrl('pot', code);
+  const link = potLink(pot);
 
   document.getElementById('sheetBody').innerHTML = `
     <div>
       <h3 class="text-[18px] font-semibold text-[var(--ink-1)] text-center truncate">${escapeText(pot.title)}</h3>
-      <p class="text-[12.5px] text-[var(--ink-2)] text-center mt-0.5">${pot.status === 'closed' ? 'Closed' : 'Collecting'} · ${givers} ${givers === 1 ? 'giver' : 'givers'}</p>
+      <p class="text-[12.5px] text-[var(--ink-2)] text-center mt-0.5">${pot.status === 'closed' ? 'Closed' : 'Collecting'} · only you see this</p>
 
       <div class="mt-4 p-4 rounded-[20px] bg-[var(--surface-2)]">
         <div class="flex items-baseline justify-between">
-          <span class="text-[26px] font-semibold text-[var(--ink-1)] tracking-[-0.03em]">${total.toLocaleString('en-US')} ${pot.token}</span>
+          <span id="potDetailAmount" class="text-[26px] font-semibold text-[var(--ink-1)] tracking-[-0.03em]">${total.toLocaleString('en-US')} ${pot.token}</span>
           ${pot.target ? `<span class="text-[12.5px] text-[var(--ink-2)]">of ${pot.target.toLocaleString('en-US')}</span>` : ''}
         </div>
         ${pot.target ? `<div class="mt-2 h-1.5 rounded-full bg-[var(--track-off)] overflow-hidden"><div class="h-full rounded-full bg-[var(--solid)]" style="width:${progress}%"></div></div>` : ''}
@@ -2602,24 +2665,73 @@ function openPotDetail(code) {
 
       <div class="mt-3 flex gap-2.5">
         <button onclick="copyTextValue('${link}', 'Link copied')" class="flex-1 h-[46px] rounded-full border border-[var(--hairline)] bg-[var(--card)] text-[13.5px] font-semibold text-[var(--ink-1)] tap-scale">Copy link</button>
-        <button onclick="openSharePreview('pot', '${code}')" class="flex-1 h-[46px] rounded-full bg-[var(--solid)] text-[var(--on-solid)] text-[13.5px] font-semibold tap-scale">Open</button>
+        <button onclick="openSharePreview('pot', '${pot.code}')" class="flex-1 h-[46px] rounded-full bg-[var(--solid)] text-[var(--on-solid)] text-[13.5px] font-semibold tap-scale">Open</button>
       </div>
-      <p class="mt-2 text-[11.5px] text-[var(--ink-2)] text-center">This link opens on this device only.</p>
+      <p class="mt-2 text-[11.5px] text-[var(--ink-2)] text-center">Guests pay the pot directly. Contributions are private.</p>
 
-      ${pot.status === 'open' ? `<button onclick="closePot('${code}')" class="mt-3 w-full h-[44px] rounded-full text-[13px] font-semibold text-[var(--ink-2)] tap-scale">Close pot</button>` : ''}
+      ${pot.status === 'open' && total > 0 ? `<button onclick="withdrawPot('${pot.code}')" class="mt-3 w-full h-[46px] rounded-full bg-[var(--card)] border border-[var(--hairline)] text-[13px] font-semibold text-[var(--ink-1)] tap-scale">Move to my private balance</button>` : ''}
     </div>
   `;
   document.getElementById('sheetBackdrop').classList.add('open');
 }
 
-function closePot(code) {
-  const pots = readStore(POTS_KEY);
-  if (!pots[code]) return;
-  pots[code].status = 'closed';
-  writeStore(POTS_KEY, pots);
-  renderPotsStrip();
-  openPotDetail(code);
-  showToast('Pot closed');
+async function openPotDetail(code) {
+  const pot = readStore(POTS_KEY)[code];
+  if (!pot) {
+    showToast('Pot not found');
+    return;
+  }
+  paintPotDetail(pot);
+  const engine = window.vantaEngine;
+  if (!engine?.shareBalances) return;
+  try {
+    potBalances.set(pot.owner, await engine.shareBalances({ kind: 'pot', code: pot.code }));
+  } catch (err) {
+    showToast('Could not read the pot yet');
+    return;
+  }
+  const fresh = readStore(POTS_KEY)[code];
+  if (fresh && document.getElementById('potDetailAmount')) paintPotDetail(fresh);
+}
+
+async function withdrawPot(code) {
+  const pot = readStore(POTS_KEY)[code];
+  const engine = window.vantaEngine;
+  if (!pot || !engine) return;
+  const amount = potAmount(pot);
+  if (!(amount > 0)) {
+    showToast('Nothing to move yet');
+    return;
+  }
+  // A transfer names the owner the shielded identity is registered under, so
+  // the sender resolves it back to that identity and the pot stays inside the
+  // pool. Naming the shielded address itself would resolve to nothing.
+  const owner = engine.get?.().xAddress;
+  if (!owner) {
+    showToast('The private balance is not ready');
+    return;
+  }
+  showToast('Moving the pot to your private balance…');
+  try {
+    await engine.transferFromShare({
+      kind: 'pot',
+      code: pot.code,
+      symbol: pot.token,
+      amount,
+      recipient: owner
+    });
+    const pots = readStore(POTS_KEY);
+    if (pots[code]) {
+      pots[code].status = 'closed';
+      writeStore(POTS_KEY, pots);
+    }
+    potBalances.set(pot.owner, []);
+    renderPotsStrip();
+    openPotDetail(code);
+    showToast('Pot moved to your private balance');
+  } catch (err) {
+    showToast(err?.message || 'Could not move the pot');
+  }
 }
 
 function openTokenCardGift() {
@@ -2633,7 +2745,7 @@ function openGiftSheet(symbol) {
   document.getElementById('sheetBody').innerHTML = `
     <div>
       <h3 class="text-[18px] font-semibold text-[var(--ink-1)] text-center">Gift ${symbol}</h3>
-      <p class="text-[12.5px] text-[var(--ink-2)] text-center mt-0.5">A link that holds this amount, saved on this device.</p>
+      <p class="text-[12.5px] text-[var(--ink-2)] text-center mt-0.5">A link that holds this amount. Only its holder can claim it.</p>
 
       <label class="block text-[12px] text-[var(--ink-2)] mt-4">Amount (${symbol})</label>
       <input id="giftAmount" type="number" inputmode="decimal" value="${preset}" class="w-full mt-1 h-[46px] px-4 rounded-[16px] bg-[var(--surface-2)] text-[14.5px] text-[var(--ink-1)] outline-none" />
@@ -2648,42 +2760,54 @@ function openGiftSheet(symbol) {
   document.getElementById('sheetBackdrop').classList.add('open');
 }
 
-function createGift(symbol) {
+// The amount moves first. A link that exists before the money would be a link
+// someone can open for nothing.
+async function createGift(symbol) {
   const amount = parseFloat(document.getElementById('giftAmount').value);
   if (!(amount > 0)) {
     showToast('Enter an amount');
     return;
   }
-  const gifts = readStore(GIFTS_KEY);
-  const code = makeShareCode();
-  gifts[code] = {
-    code,
-    amount,
-    token: symbol,
-    note: (document.getElementById('giftNote').value || '').trim(),
-    claimed: false,
-    createdAt: Date.now()
-  };
-  writeStore(GIFTS_KEY, gifts);
-  const link = shareUrl('gift', code);
+  const note = (document.getElementById('giftNote').value || '').trim();
+  const shares = window.vantaShares;
+  const engine = window.vantaEngine;
+  if (!shares || !engine?.createShare) {
+    showToast('The privacy engine is not ready');
+    return;
+  }
+  showToast('Creating the gift…');
+  try {
+    const code = shares.makeShareCode();
+    const share = await engine.createShare({ kind: 'gift', code });
+    await engine.send({ recipient: share.owner, symbol, amount });
+    const link = shares.buildShareLink(shareBase(), {
+      kind: 'gift',
+      seed: share.claim,
+      amount,
+      token: symbol,
+      note
+    });
+    lastGiftLink = link;
+    document.getElementById('sheetBody').innerHTML = `
+      <div>
+        <h3 class="text-[18px] font-semibold text-[var(--ink-1)] text-center">Gift ready</h3>
+        <p class="text-[12.5px] text-[var(--ink-2)] text-center mt-0.5">${amount.toLocaleString('en-US')} ${symbol} is behind this link.</p>
 
-  document.getElementById('sheetBody').innerHTML = `
-    <div>
-      <h3 class="text-[18px] font-semibold text-[var(--ink-1)] text-center">Gift ready</h3>
-      <p class="text-[12.5px] text-[var(--ink-2)] text-center mt-0.5">${amount.toLocaleString('en-US')} ${symbol} is behind this link.</p>
+        <div class="mt-4 p-3 rounded-[16px] bg-[var(--surface-2)]">
+          <div class="text-[11.5px] text-[var(--ink-2)]">Gift link</div>
+          <div class="text-[12.5px] text-[var(--ink-1)] break-all mt-0.5">${escapeText(link)}</div>
+        </div>
 
-      <div class="mt-4 p-3 rounded-[16px] bg-[var(--surface-2)]">
-        <div class="text-[11.5px] text-[var(--ink-2)]">Gift link</div>
-        <div class="text-[12.5px] text-[var(--ink-1)] break-all mt-0.5">${escapeText(link)}</div>
+        <div class="mt-3 flex gap-2.5">
+          <button onclick="copyTextValue('${link}', 'Link copied')" class="flex-1 h-[46px] rounded-full border border-[var(--hairline)] bg-[var(--card)] text-[13.5px] font-semibold text-[var(--ink-1)] tap-scale">Copy link</button>
+          <button onclick="openSharePreview('gift')" class="flex-1 h-[46px] rounded-full bg-[var(--solid)] text-[var(--on-solid)] text-[13.5px] font-semibold tap-scale">Open</button>
+        </div>
+        <p class="mt-2 text-[11.5px] text-[var(--ink-2)] text-center">The link is the claim key. Anyone who opens it can take the amount.</p>
       </div>
-
-      <div class="mt-3 flex gap-2.5">
-        <button onclick="copyTextValue('${link}', 'Link copied')" class="flex-1 h-[46px] rounded-full border border-[var(--hairline)] bg-[var(--card)] text-[13.5px] font-semibold text-[var(--ink-1)] tap-scale">Copy link</button>
-        <button onclick="openSharePreview('gift', '${code}')" class="flex-1 h-[46px] rounded-full bg-[var(--solid)] text-[var(--on-solid)] text-[13.5px] font-semibold tap-scale">Open</button>
-      </div>
-      <p class="mt-2 text-[11.5px] text-[var(--ink-2)] text-center">This link opens on this device only.</p>
-    </div>
-  `;
+    `;
+  } catch (err) {
+    showToast(err?.message || 'Could not create the gift');
+  }
 }
 
 // -------------------------------------------------------------------------
@@ -2707,60 +2831,119 @@ function shareShell(inner) {
     </div>`;
 }
 
-function potGuestMarkup(pot) {
-  const mine = pot.contributions
-    .filter((c) => c.guestId === guestId())
-    .reduce((sum, c) => sum + c.amount, 0);
-  const total = potTotal(pot);
-  const givers = pot.contributions.length;
-  const progress = pot.target ? Math.min(100, Math.round((total / pot.target) * 100)) : 0;
-  const closed = pot.status === 'closed';
+const POT_GLYPH = `<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M4 10.5h16V20a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1z"/><path d="M3 7h18v3.5H3z"/><path d="M12 7v14"/><path d="M12 7c-1.4-2.6-4.8-2.9-4.8-.6 0 1.5 2.4 1.5 4.8.6z"/><path d="M12 7c1.4-2.6 4.8-2.9 4.8-.6 0 1.5-2.4 1.5-4.8.6z"/></svg>`;
 
+/** One-tap amounts, in the pot's own token. */
+const POT_CHIPS = Object.freeze({
+  SOL: [0.1, 0.25, 0.5, 1],
+  USDT: [5, 10, 25, 50],
+  USDC: [5, 10, 25, 50]
+});
+const DEFAULT_POT_CHIPS = Object.freeze([5, 10, 25, 50]);
+
+function potChips(token) {
+  return POT_CHIPS[token] || DEFAULT_POT_CHIPS;
+}
+
+function potChipMarkup(token) {
+  return potChips(token).map((amount) => `
+    <button type="button" data-pot-chip="${amount}" class="flex-1 h-[34px] rounded-full bg-[var(--card)] border border-[var(--hairline)] text-[12.5px] font-semibold text-[var(--ink-1)] tap-scale">${amount}</button>`).join('');
+}
+
+/** A short burst reused from the claim animation. */
+function shareSparks() {
+  const vectors = [[-34, -26], [30, -30], [-40, 6], [38, 2], [-22, 30], [24, 28]];
+  return vectors.map(([tx, ty], i) => `<span class="claim-spark" style="left:50%;top:50%;--tx:${tx}px;--ty:${ty}px;--rot:${i * 60}deg;animation-delay:${i * 40}ms;background:${i % 2 ? '#8b7cf6' : '#10b981'}"></span>`).join('');
+}
+
+function potGuestMarkup(pot, registered) {
+  const token = escapeText(pot.token);
+  const cta = registered ? 'Add to pot' : 'Create a wallet to chip in';
+  const hint = registered
+    ? 'Paid from your private balance. No wallet address is shared with the host.'
+    : 'Vanta takes about a minute to set up. Your keys stay on this device.';
   return shareShell(`
     <div class="p-5 rounded-[28px] bg-[var(--card)] border border-[var(--hairline)] shadow-[0_12px_34px_rgba(15,23,42,0.08)]">
-      <div class="text-[12px] text-[var(--ink-2)]">You're invited to a pot</div>
-      <h1 class="text-[24px] font-semibold text-[var(--ink-1)] tracking-[-0.03em] mt-1">${escapeText(pot.title)}</h1>
-
-      <div class="mt-5">
-        <div class="flex items-baseline justify-between">
-          <span class="text-[26px] font-semibold text-[var(--ink-1)] tracking-[-0.03em]">${total.toLocaleString('en-US')} ${pot.token}</span>
-          ${pot.target ? `<span class="text-[12px] text-[var(--ink-2)]">of ${pot.target.toLocaleString('en-US')}</span>` : ''}
+      <div class="flex items-center gap-3">
+        <div class="w-[46px] h-[46px] rounded-[16px] bg-[var(--accent-wash)] border border-[var(--hairline)] text-[var(--accent-text)] flex items-center justify-center shrink-0">
+          ${POT_GLYPH}
         </div>
-        ${pot.target ? `<div class="mt-2 h-1.5 rounded-full bg-[var(--track-off)] overflow-hidden"><div class="h-full rounded-full bg-[var(--solid)]" style="width:${progress}%"></div></div>` : ''}
-        <div class="mt-2 text-[12px] text-[var(--ink-2)]">${givers} ${givers === 1 ? 'person has' : 'people have'} given</div>
+        <div class="min-w-0">
+          <div class="text-[11px] font-semibold tracking-[0.14em] text-[var(--ink-2)] uppercase">Pot</div>
+          <h1 class="text-[21px] font-semibold text-[var(--ink-1)] tracking-[-0.03em] truncate">${escapeText(pot.title)}</h1>
+        </div>
       </div>
 
-      ${mine > 0 ? `<div class="mt-4 p-3 rounded-[16px] bg-[var(--surface-2)] text-[13px] text-[var(--ink-1)]">You gave ${mine.toLocaleString('en-US')} ${pot.token}</div>` : ''}
-
-      ${closed ? '<div class="mt-4 text-[13px] text-[var(--ink-2)]">This pot is closed.</div>' : `
-        <div class="mt-5">
-          <label class="block text-[12px] text-[var(--ink-2)]">Give ${pot.token}</label>
-          <input id="potGiveAmount" type="number" inputmode="decimal" placeholder="0.5" class="w-full mt-1 h-[48px] px-4 rounded-[16px] bg-[var(--surface-2)] text-[15px] text-[var(--ink-1)] outline-none" />
-          <button id="potGiveBtn" class="mt-3 w-full h-[50px] rounded-full bg-[var(--solid)] text-[var(--on-solid)] text-[15px] font-semibold tap-scale">Add to pot</button>
+      <div class="mt-4 rounded-[20px] bg-[var(--surface-2)] p-4">
+        <div class="flex items-baseline justify-between gap-3">
+          <span class="text-[12px] text-[var(--ink-2)]">Collecting ${token}</span>
+          ${pot.target ? `<span class="text-[12px] text-[var(--ink-2)]">goal ${pot.target.toLocaleString('en-US')} ${token}</span>` : ''}
         </div>
-        <p class="mt-3 text-[11.5px] text-[var(--ink-2)] text-center leading-relaxed">Everyone with the link sees the total. Individual amounts stay private.</p>
-      `}
+        <div class="mt-1 flex items-center gap-2">
+          <input id="potGiveAmount" type="number" inputmode="decimal" min="0" step="any" placeholder="0.00"
+            class="flex-1 min-w-0 bg-transparent text-[30px] font-semibold tracking-[-0.03em] text-[var(--ink-1)] outline-none" />
+          <span class="text-[14px] font-semibold text-[var(--ink-2)]">${token}</span>
+        </div>
+        <div id="potGiveUsd" class="h-[16px] text-[12px] text-[var(--ink-2)]"></div>
+        <div class="mt-2 flex gap-2">${potChipMarkup(pot.token)}</div>
+      </div>
+
+      <button id="potGiveBtn" class="mt-4 w-full h-[50px] rounded-full bg-[var(--solid)] text-[var(--on-solid)] text-[15px] font-semibold tap-scale">${cta}</button>
+      <p class="mt-3 text-[11.5px] text-[var(--ink-2)] text-center leading-relaxed">${hint}</p>
+
+      <details class="mt-3 rounded-[16px] border border-[var(--hairline)] bg-[var(--card)] px-4 py-3">
+        <summary class="flex items-center justify-between text-[12.5px] font-semibold text-[var(--ink-1)] cursor-pointer list-none [&::-webkit-details-marker]:hidden">
+          How is this private?
+          <span class="text-[var(--ink-2)]">+</span>
+        </summary>
+        <p class="mt-2 text-[12px] text-[var(--ink-2)] leading-[1.5]">Your gift is a private transfer. The host sees the pot grow, never who paid or from which wallet, and you never see what anyone else gave.</p>
+      </details>
     </div>`);
 }
 
-function giftGuestMarkup(gift) {
-  if (gift.claimed) return shareMissing('This gift has already been claimed.');
+function giftGuestMarkup(gift, registered) {
   return shareShell(`
     <div class="p-5 rounded-[28px] bg-[var(--card)] border border-[var(--hairline)] shadow-[0_12px_34px_rgba(15,23,42,0.08)]">
       <div class="text-[12px] text-[var(--ink-2)]">Someone sent you</div>
-      <div class="text-[34px] font-semibold text-[var(--ink-1)] tracking-[-0.03em] mt-1">${gift.amount.toLocaleString('en-US')} ${gift.token}</div>
+      <div class="text-[34px] font-semibold text-[var(--ink-1)] tracking-[-0.03em] mt-1">${(gift.amount || 0).toLocaleString('en-US')} ${escapeText(gift.token)}</div>
       ${gift.note ? `<div class="text-[13px] text-[var(--ink-2)] mt-2">${escapeText(gift.note)}</div>` : ''}
-      <button id="claimGiftBtn" class="mt-5 w-full h-[50px] rounded-full bg-[var(--solid)] text-[var(--on-solid)] text-[15px] font-semibold tap-scale">Claim</button>
-      <p class="mt-3 text-[11.5px] text-[var(--ink-2)] text-center">No wallet address is shared. This build moves no funds.</p>
+      <button id="claimGiftBtn" class="mt-5 w-full h-[50px] rounded-full bg-[var(--solid)] text-[var(--on-solid)] text-[15px] font-semibold tap-scale">${registered ? 'Claim' : 'Create a wallet to claim'}</button>
+      <p class="mt-3 text-[11.5px] text-[var(--ink-2)] text-center">It lands in your wallet. The link stops working once claimed.</p>
+    </div>`);
+}
+
+/** The confirmation a guest sees right after paying or claiming. */
+function shareSuccess({ label, amount, detail, actions }) {
+  return shareShell(`
+    <div class="p-6 rounded-[28px] bg-[var(--card)] border border-[var(--hairline)] text-center shadow-[0_12px_34px_rgba(15,23,42,0.08)]">
+      <div class="relative mx-auto w-[68px] h-[68px] rounded-full bg-[var(--accent-wash)] border border-[var(--hairline)] flex items-center justify-center pop-spring">
+        <div class="w-[46px] h-[46px] rounded-full bg-[var(--solid)] text-[var(--on-solid)] flex items-center justify-center">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
+        </div>
+        ${shareSparks()}
+      </div>
+      <div class="mt-4 text-[11.5px] font-semibold tracking-[0.14em] text-[var(--ink-2)] uppercase">${label}</div>
+      <div class="mt-1 text-[28px] font-semibold text-[var(--ink-1)] tracking-[-0.03em]">${amount}</div>
+      <p class="mt-2 text-[12.5px] text-[var(--ink-2)] leading-[1.5]">${detail}</p>
+      <div class="mt-5 flex gap-2.5">${actions}</div>
     </div>`);
 }
 
 // The guest page is opened in-app. window.open hands the URL to the system
 // browser, where the appassets origin does not exist and localStorage is empty.
 let sharePreview = null;
+/** The link just created, so the in-app preview does not have to be re-parsed. */
+let lastGiftLink = '';
 
 function openSharePreview(kind, code) {
-  sharePreview = { kind, code };
+  const shares = window.vantaShares;
+  if (!shares) return;
+  if (kind === 'gift') {
+    sharePreview = shares.readShareLink(lastGiftLink ? new URL(lastGiftLink).search : '');
+    if (!sharePreview) return;
+  } else {
+    sharePreview = { kind: 'pot', code };
+  }
   closeSheet();
   renderShareLanding();
 }
@@ -2780,13 +2963,32 @@ function previewBar() {
   return `<button onclick="closeSharePreview()" class="fixed top-4 left-4 z-[210] h-[38px] px-4 rounded-full bg-[var(--surface-2)] text-[13px] font-semibold text-[var(--ink-1)] tap-scale">Back</button>`;
 }
 
+/**
+ * A guest paying a pot needs a private balance to pay from, and the landing
+ * covers the app, so without this the only way out is editing the URL.
+ * Hiding keeps the link: reloading it paints the pot again.
+ */
+function guestBar(registered = false) {
+  const action = registered
+    ? `<button onclick="hideShareLanding()" class="h-[38px] px-4 rounded-full bg-[var(--surface-2)] text-[13px] font-semibold text-[var(--ink-1)] tap-scale">Wallet</button>`
+    : `<button onclick="startRegistration()" class="h-[38px] px-4 rounded-full bg-[var(--solid)] text-[var(--on-solid)] text-[13px] font-semibold tap-scale">Get Vanta</button>`;
+  return `<div class="fixed top-4 right-4 z-[210] flex gap-2">${action}</div>`;
+}
+
+function hideShareLanding() {
+  const root = document.getElementById('shareLanding');
+  if (root) {
+    root.classList.add('hidden');
+  }
+  const app = document.getElementById('walletApp');
+  if (app) app.style.visibility = '';
+}
+
 function renderShareLanding() {
-  const params = new URLSearchParams(location.search);
-  const view = sharePreview || (params.get('pot')
-    ? { kind: 'pot', code: params.get('pot') }
-    : params.get('gift')
-      ? { kind: 'gift', code: params.get('gift') }
-      : null);
+  const shares = window.vantaShares;
+  if (!shares) return;
+  const linked = shares.readShareLink(location.search);
+  const view = sharePreview || linked;
   if (!view) return;
 
   const root = document.getElementById('shareLanding');
@@ -2795,52 +2997,148 @@ function renderShareLanding() {
   const app = document.getElementById('walletApp');
   if (app) app.style.visibility = 'hidden';
 
-  const back = sharePreview ? previewBar() : '';
+  const registered = registeredOnVanta();
+  const back = sharePreview ? previewBar() : guestBar(registered);
 
   if (view.kind === 'pot') {
-    const pot = readStore(POTS_KEY)[view.code];
+    const stored = view.code ? readStore(POTS_KEY)[view.code] : null;
+    const pot = stored || (view.owner ? view : null);
     root.innerHTML = back + (pot
-      ? potGuestMarkup(pot)
-      : shareMissing('This link only opens on the device that created it. Pots are stored locally in this build.'));
-    const giveBtn = document.getElementById('potGiveBtn');
-    if (giveBtn) giveBtn.onclick = () => giveToPot(view.code);
+      ? potGuestMarkup(pot, registered)
+      : shareMissing('This pot link is incomplete. Ask the host for a new one.'));
+    if (pot) connectPotCard(pot, registered);
     return;
   }
 
-  const gift = readStore(GIFTS_KEY)[view.code];
-  root.innerHTML = back + (gift
-    ? giftGuestMarkup(gift)
-    : shareMissing('This link only opens on the device that created it. Gifts are stored locally in this build.'));
+  root.innerHTML = back + giftGuestMarkup(view, registered);
   const claimBtn = document.getElementById('claimGiftBtn');
-  if (claimBtn) claimBtn.onclick = () => claimGift(view.code);
+  if (claimBtn) claimBtn.onclick = () => (registered ? claimGift(view) : startRegistration());
 }
 
-function giveToPot(code) {
+/** One-tap chips plus the live fiat estimate on the guest pot card. */
+function connectPotCard(pot, registered) {
+  const input = document.getElementById('potGiveAmount');
+  const estimate = document.getElementById('potGiveUsd');
+  const paintEstimate = () => {
+    if (!estimate) return;
+    const rate = walletState.tokens[pot.token]?.usdRate || 0;
+    const amount = parseFloat(input?.value || '');
+    estimate.textContent = rate > 0 && amount > 0
+      ? `≈ $${(amount * rate).toFixed(2)}`
+      : '';
+  };
+  if (input) {
+    input.addEventListener('input', paintEstimate);
+    input.addEventListener('keydown', (event) => {
+      if (event.key === 'Enter') giveToPot(pot, registered);
+    });
+  }
+  document.querySelectorAll('[data-pot-chip]').forEach((chip) => {
+    chip.addEventListener('click', () => {
+      if (!input) return;
+      input.value = chip.dataset.potChip;
+      paintEstimate();
+    });
+  });
+  const button = document.getElementById('potGiveBtn');
+  if (button) {
+    button.addEventListener('click', () => {
+      if (registered) giveToPot(pot, registered);
+      else startRegistration();
+    });
+  }
+  paintEstimate();
+}
+
+function paintPotAdded(pot, amount) {
+  const root = document.getElementById('shareLanding');
+  if (!root) return;
+  root.innerHTML = (sharePreview ? previewBar() : guestBar(true)) + shareSuccess({
+    label: 'Added to the pot',
+    amount: `${amount.toLocaleString('en-US')} ${escapeText(pot.token)}`,
+    detail: 'The host can see the pot grow, never who gave or from which wallet.',
+    actions: `
+      <button onclick="renderShareLanding()" class="flex-1 h-[46px] rounded-full border border-[var(--hairline)] bg-[var(--card)] text-[13.5px] font-semibold text-[var(--ink-1)] tap-scale">Add more</button>
+      <button onclick="copyTextValue(location.href, 'Link copied')" class="flex-1 h-[46px] rounded-full bg-[var(--solid)] text-[var(--on-solid)] text-[13.5px] font-semibold tap-scale">Copy link</button>`
+  });
+}
+
+async function giveToPot(pot, registered = registeredOnVanta()) {
+  if (!registered) {
+    startRegistration();
+    return;
+  }
   const input = document.getElementById('potGiveAmount');
   const amount = parseFloat(input ? input.value : '');
   if (!(amount > 0)) {
     if (input) input.focus();
+    showToast('Enter an amount');
     return;
   }
-  const pots = readStore(POTS_KEY);
-  if (!pots[code]) return;
-  pots[code].contributions.push({
-    id: 'c' + Date.now(),
-    amount,
-    guestId: guestId(),
-    at: Date.now()
-  });
-  writeStore(POTS_KEY, pots);
-  renderPotsStrip();
-  renderShareLanding();
+  const engine = window.vantaEngine;
+  if (!engine?.send) {
+    showToast('The privacy engine is not ready');
+    return;
+  }
+  if (!pot?.owner) {
+    showToast('This pot link is incomplete');
+    return;
+  }
+  const btn = document.getElementById('potGiveBtn');
+  if (btn) {
+    btn.disabled = true;
+    btn.textContent = 'Adding…';
+  }
+  try {
+    await engine.send({ recipient: pot.owner, symbol: pot.token, amount });
+    paintPotAdded(pot, amount);
+  } catch (err) {
+    showToast(err?.message || 'Could not add to the pot');
+    if (btn) {
+      btn.disabled = false;
+      btn.textContent = 'Add to pot';
+    }
+  }
 }
 
-function claimGift(code) {
-  const gifts = readStore(GIFTS_KEY);
-  if (!gifts[code] || gifts[code].claimed) return;
-  gifts[code].claimed = true;
-  writeStore(GIFTS_KEY, gifts);
-  renderShareLanding();
+async function claimGift(gift) {
+  const engine = window.vantaEngine;
+  const recipient = window.vantaWalletAddress;
+  if (!engine?.withdrawFromShare || !recipient) {
+    showToast('Open this link in Vanta with a wallet to claim');
+    return;
+  }
+  if (!gift?.seed || !(gift.amount > 0)) {
+    showToast('This gift link is incomplete');
+    return;
+  }
+  const btn = document.getElementById('claimGiftBtn');
+  if (btn) {
+    btn.disabled = true;
+    btn.textContent = 'Claiming…';
+  }
+  try {
+    await engine.withdrawFromShare({
+      kind: 'gift',
+      claim: gift.seed,
+      symbol: gift.token,
+      amount: gift.amount,
+      recipient
+    });
+    forgetSpentGift();
+    document.getElementById('shareLanding').innerHTML = shareSuccess({
+      label: 'Claimed',
+      amount: `${gift.amount.toLocaleString('en-US')} ${escapeText(gift.token)}`,
+      detail: 'It is on its way to your wallet. The link no longer holds anything.',
+      actions: `<button onclick="hideShareLanding()" class="flex-1 h-[46px] rounded-full bg-[var(--solid)] text-[var(--on-solid)] text-[13.5px] font-semibold tap-scale">Open my wallet</button>`
+    });
+  } catch (err) {
+    showToast(err?.message || 'Could not claim the gift');
+    if (btn) {
+      btn.disabled = false;
+      btn.textContent = 'Claim';
+    }
+  }
 }
 
 // -------------------------------------------------------------------------
@@ -4875,12 +5173,24 @@ function announceInboundNotes() {
      const { currentWallet, addressChip } = await identityReady();
      const wallet = currentWallet();
      if (!wallet) {
-       location.replace('./onboarding.html');
+       // A shared pot or gift is meant for people who are not on Vanta yet.
+       // The share page renders without a wallet and carries the sign-up CTA,
+       // so sending them straight to onboarding would hide the reason they
+       // opened the link at all.
+       if (hasShareLink()) {
+         window.vantaNoWallet = true;
+         renderShareLanding();
+         return;
+       }
+       location.replace('./onboarding.html' + location.search);
        return;
      }
      walletState.fullAddress = wallet.publicKey;
      walletState.address = addressChip(wallet.publicKey);
      window.vantaWalletAddress = wallet.publicKey;
+     // A share page painted before the key was found showed the sign-up
+     // CTA; now that the wallet exists, the real one can pay.
+     renderShareLanding();
      startDepositWatcher();
      // Derive X now so the handle, the header and the claim sheet all agree on
      // which identity a .vanta name belongs to.
@@ -4991,4 +5301,7 @@ function announceInboundNotes() {
    });
  }
  loadPushConfig().catch(() => {});
+ // A cold load of a pot or gift link runs this before the share module has
+ // loaded, so the landing is painted again when that module arrives.
+ window.addEventListener('vanta-shares-ready', renderShareLanding);
  renderShareLanding();

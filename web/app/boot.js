@@ -26,6 +26,17 @@
  window.vantaProofError = err;
  console.error('[vanta] the proof module did not load:', err);
  }
+ // Share links: a pot's address and a gift's claim key are derived and read
+ // here, so the classic UI script never has to duplicate the HMAC or the URL.
+ try {
+  window.vantaShares = await import('../core/shareKeys.js');
+ } catch (err) {
+  window.vantaSharesError = err;
+  console.error('[vanta] the share key module did not load:', err);
+ }
+ // The classic script paints before this module finishes, so a pot or gift
+ // link opened on a cold load is only parsed once this fires.
+ window.dispatchEvent(new Event('vanta-shares-ready'));
  // Before the engine chunk: the deposit ledger reads through this store, and
  // loading it after several megabytes would leave an early read with nothing.
  try {

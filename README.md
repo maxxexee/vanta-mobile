@@ -22,9 +22,11 @@ written down; there is no report for this app.
 - **Incoming sweep** — money that arrives at the public address shows as a
   "Sweep" pill, and the app moves it into the private balance. The
   *Auto-sweep* switch in Settings does it on open without the tap.
-- **Pots** — the home-screen strip for shared amounts ("Split & chip in") with
-  a list and a create sheet.
-- **Gifts** — a link that holds an amount, saved on this device.
+- **Pots** — a shared amount with its own derived shielded address. Guests pay
+  the pot from their private balance; the host, and only the host, can read the
+  total and move it into their own private balance.
+- **Gifts** — the amount moves onto a fresh identity first, and the link carries
+  its claim key; whoever opens the link withdraws to their own wallet.
 - **History** — the on-device transaction list, with a signature per row.
 - **Backup Key / restore**, **Resync balance**, and Settings: theme,
   biometric sign-in, sound effects, notifications, auto-sweep.

@@ -217,10 +217,10 @@ export async function findLandedDeposit({
 }) {
   const { Connection, PublicKey } = await import('@solana/web3.js')
   const connection = new Connection(rpcUrl, 'confirmed')
-  // 8 was too few. A wallet that has shielded, shadowed and ghosted since the
-  // attempt pushes the real deposit out of the window and the recovery finds
-  // nothing — caught by scripts/pending-shield-recover-check.mjs going 5/5 -> 1/5
-  // after a handful of real transactions.
+  // 8 was too few. A wallet that has shielded and sent since the attempt
+  // pushes the real deposit out of the window and the recovery finds nothing,
+  // caught by scripts/pending-shield-recover-check.mjs going 5/5 -> 1/5 after a
+  // handful of real transactions.
   const candidates = await connection.getSignaturesForAddress(new PublicKey(depositor), { limit: 25 })
 
   const inWindow = []
@@ -236,7 +236,7 @@ export async function findLandedDeposit({
   // sign, so the deposit being looked for is the first qualifying one at or
   // after the attempt — not whichever pool transaction this wallet touched most
   // recently, which is what newest-first returned and why "refuses another
-  // wallet's activity" handed back someone else's Shadow.
+  // wallet's activity" handed back someone else's send.
   inWindow.reverse()
 
   for (const info of inWindow) {
@@ -254,10 +254,10 @@ export async function findLandedDeposit({
     const owner = keys.indexOf(depositor)
     if (owner < 0 || !keys.includes(poolProgram)) continue
 
-    // A DEPOSIT moves the depositor's own money into the pool. A Shadow — or any
-    // other pool transaction the wallet merely co-signs — leaves its balance
+    // A DEPOSIT moves the depositor's own money into the pool. A send, or any
+    // other pool transaction the wallet merely co-signs, leaves its balance
     // down by the fee and nothing else, and there are plenty of those. Without
-    // this the recovery happily filed an unrelated Shadow as the lost deposit,
+    // this the recovery filed an unrelated send as the lost deposit,
     // which would have credited the wrong amount to the wrong receipt.
     if (mint) {
       // A SPL deposit moves a token balance, not lamports, so the SOL outflow

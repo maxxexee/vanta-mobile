@@ -1,7 +1,7 @@
 // Mobile Wallet Adapter (MWA) — the custody layer.
 //
 // Vanta's privacy engine must stay in the WebView (the ZK prover is JS), but the
-// user's *public* wallet — the account that funds a Shield and receives a Ghost —
+// user's *public* wallet — the account that funds a Shield and receives a send —
 // should not be a raw key sitting in localStorage. That wallet lives in Seed
 // Vault / Phantom / Solflare and signs through MWA. The webshell exists precisely
 // so this works: it bridges the `solana-wallet://` intents that a plain WebView

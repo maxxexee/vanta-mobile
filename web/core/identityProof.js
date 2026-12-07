@@ -19,8 +19,8 @@
 // encrypted history (lib/txHistory.js + lib/localHistory.js).
 //
 // Which keys can sign, and why exactly these two:
-//   · **X, the shielded identity** — signs its own Shadow/Ghost reports and
-//     reads. This is the identity whose receipts carry weight.
+//   · **X, the shielded identity** — signs its own send and withdrawal reports
+//     and reads. This is the identity whose receipts carry weight.
 //   · **The in-app session wallet** — a plain SOL transfer is signed by it, so
 //     it can prove its own sends. It is a localStorage key, so this is silent.
 //   · **The MWA device wallet — deliberately absent.** Its key is in Seed

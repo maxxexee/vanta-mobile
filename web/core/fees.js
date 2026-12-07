@@ -31,7 +31,7 @@
 
 import { NETWORK_FEE_SOL } from './tokens'
 
-/** A Shadow or Ghost is one signature: no compute budget, no priority fee. */
+/** A private send is one signature: no compute budget, no priority fee. */
 export const SPEND_FEE_SOL = 0.000005
 
 /** Deposit cost when the connected wallet is the fee payer (the MWA path). */
