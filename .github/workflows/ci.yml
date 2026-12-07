@@ -28,9 +28,14 @@ jobs:
           node-version: 24
           cache: pnpm
 
+      - run: pnpm install --frozen-lockfile
       - run: pnpm lint
       - run: pnpm test
       - run: node scripts/assert-no-legacy.mjs
+
+      # The relayer runs from the root install. Importing its data layer here
+      # fails the build when a runtime dependency lives only in relayer/.
+      - run: node -e "import('./relayer/db.js')"
 
       # The app build, not a site build: the marketing site and its deploy live
       # in their own repository now, so this repo cannot publish one.
