@@ -13,11 +13,11 @@ native shell wrapped around a different product.
 funds. Vanta is built in the open for Colosseum Eternal. There is no token and no
 mainnet claim.
 
-<p align="center">
-  <img src="docs/screenshots/portfolio.png" width="330" alt="Vanta portfolio showing a private balance and an incoming public deposit waiting to be swept">
-</p>
-
-<p align="center"><sub>0.03 SOL in the private balance, 0.15 SOL that arrived publicly and is waiting to be swept. Devnet.</sub></p>
+|  |  |  |
+| :---: | :---: | :---: |
+| <img src="docs/screenshots/onboarding.png" width="240" alt="Vanta onboarding, seed and name generated on the phone"> | <img src="docs/screenshots/portfolio.png" width="240" alt="Portfolio showing a private balance and an incoming public deposit waiting to be swept"> | <img src="docs/screenshots/send.png" width="240" alt="Send sheet resolving a .vanta name with a private balance"> |
+| <img src="docs/screenshots/sending.png" width="240" alt="Private send confirmation mid-flight"> | <img src="docs/screenshots/pot-host.png" width="240" alt="Pot detail with a total, a goal and a share link"> | <img src="docs/screenshots/pot-guest.png" width="240" alt="Guest pot page before creating a wallet"> |
+| <img src="docs/screenshots/gift-link.png" width="240" alt="Gift claim page for 0.02 SOL"> | <img src="docs/screenshots/avatar.png" width="240" alt="Ghost avatar picker with twelve avatars"> | <img src="docs/screenshots/activity.png" width="240" alt="Activity sheet with a sent transfer"> |
 
 ## The problem
 
@@ -39,10 +39,6 @@ Deposits are public. Withdrawals are public. What happens inside the pool is not
 
 A wallet is a seed and a name, generated on the phone. No account, no email, no
 server approval. One backup restores both the public wallet and the shielded key.
-
-<p align="center">
-  <img src="docs/screenshots/onboarding.png" width="300" alt="Vanta onboarding with the eclipse mascot and a Get Started button">
-</p>
 
 ### A private balance
 
@@ -67,12 +63,6 @@ The relayer pays network fees, so a private send does not require the user to
 hold SOL. With the optional custom ring enabled, the relayer also pays for ring
 spends; with it unset, the default pool path runs unchanged.
 
-<p align="center">
-  <img src="docs/screenshots/send.png" width="265" alt="Send sheet resolving nightjar.vanta with a private balance and a slide to send control">
-  <img src="docs/screenshots/sending.png" width="265" alt="Private send confirmation with a violet eclipse and the text Route is private">
-</p>
-
-<p align="center"><sub>Left: the recipient resolves to a shielded identity. Right: a real 0.01 SOL private send, mid-flight.</sub></p>
 
 ### Pots
 
@@ -85,10 +75,6 @@ The link also opens for people who do not have Vanta yet. They see the pot and
 the ask first, then a **Get Vanta** button that returns them to the same pot after
 onboarding.
 
-| Host view | Guest view, no wallet |
-| --- | --- |
-| <img src="docs/screenshots/pot-host.png" width="270" alt="Pot detail showing a total, a goal and a share link"> | <img src="docs/screenshots/pot-guest.png" width="270" alt="Guest pot page with one tap amounts, a Create a wallet to chip in button and a privacy explanation"> |
-
 ### Gift links
 
 A gift moves the amount onto a fresh shielded identity first, then the link
@@ -96,20 +82,12 @@ carries its claim key. Whoever opens it can claim to their own wallet. The link
 is the money: forward it carefully, and do not drop it in a group chat you would
 not hand cash to.
 
-<p align="center">
-  <img src="docs/screenshots/gift-link.png" width="290" alt="Gift claim page showing 0.02 SOL and a Create a wallet to claim button">
-</p>
-
 ### Names, history and the small things
 
 A claimed `.vanta` handle replaces the 44-character address in the wallet
 selector and resolves on send. History lives on the device with a signature per
 row. Backup key and restore, resync, light and dark, sound, haptics, and twelve
 ghost avatars that have no business being this charming.
-
-<p align="center">
-  <img src="docs/screenshots/avatar.png" width="290" alt="Profile picture sheet with twelve Vanta Ghost avatars and backdrop colors">
-</p>
 
 ## How it works
 
