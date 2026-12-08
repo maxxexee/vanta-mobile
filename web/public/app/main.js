@@ -475,7 +475,44 @@
  copyTextValue(tx.txHash || '', 'Hash copied');
  }
 
- function openSheet(type, extraData = {}) {
+ /**
+ * Paints the Receive QR from the address in the sheet, black on white because
+ * an inverted code fails on some scanners. The address below it stays the
+ * reliable path.
+ */
+function paintReceiveQr() {
+ const canvas = document.getElementById('receiveQr');
+ const address = walletState.fullAddress;
+ if (!canvas) return;
+ const qr = window.vantaQRCode;
+ try {
+ if (!qr?.toCanvas || !address) throw new Error('No QR renderer');
+ Promise.resolve(qr.toCanvas(canvas, address, {
+ width: 312,
+ margin: 1,
+ errorCorrectionLevel: 'M',
+ color: { dark: '#000000', light: '#FFFFFF' },
+ })).then(() => {
+ // qrcode writes its pixel width onto the element; the plate owns layout.
+ if (!canvas.isConnected) return;
+ canvas.style.width = '100%';
+ canvas.style.height = '100%';
+ }).catch(() => {
+ if (canvas.isConnected) canvas.replaceWith(receiveQrFallback());
+ });
+ } catch {
+ canvas.replaceWith(receiveQrFallback());
+ }
+}
+
+function receiveQrFallback() {
+ const note = document.createElement('p');
+ note.className = 'text-[12px] text-[var(--ink-2)] text-center px-2';
+ note.textContent = 'The QR is unavailable. Copy the address below.';
+ return note;
+}
+
+function openSheet(type, extraData = {}) {
  const backdrop = document.getElementById('sheetBackdrop');
  const body = document.getElementById('sheetBody');
  body.scrollTop = 0;
@@ -501,20 +538,8 @@
  </div>
 
  <div class="bg-[var(--surface-2)] border border-[var(--hairline)] rounded-[28px] p-5 flex flex-col items-center">
- <div class="w-[156px] h-[156px] rounded-[22px] bg-[var(--card)] border border-[var(--hairline)] p-3.5 flex items-center justify-center shadow-sm">
- <svg viewBox="0 0 100 100" class="w-full h-full" style="fill: var(--ink-1);">
- <rect x="10" y="10" width="26" height="26" rx="5" fill="none" stroke="var(--ink-1)" stroke-width="6"/>
- <rect x="18" y="18" width="10" height="10" rx="2"/>
- <rect x="64" y="10" width="26" height="26" rx="5" fill="none" stroke="var(--ink-1)" stroke-width="6"/>
- <rect x="72" y="18" width="10" height="10" rx="2"/>
- <rect x="10" y="64" width="26" height="26" rx="5" fill="none" stroke="var(--ink-1)" stroke-width="6"/>
- <rect x="18" y="72" width="10" height="10" rx="2"/>
- <rect x="44" y="14" width="10" height="10" rx="2"/>
- <rect x="44" y="44" width="12" height="12" rx="3"/>
- <rect x="64" y="46" width="10" height="10" rx="2"/>
- <rect x="80" y="64" width="10" height="24" rx="2"/>
- <rect x="46" y="74" width="24" height="10" rx="2"/>
- </svg>
+ <div class="flex items-center justify-center" style="width:180px;height:180px;padding:12px;border-radius:22px;background:#FFFFFF;box-shadow:0 1px 2px rgba(0,0,0,0.06)">
+ <canvas id="receiveQr" width="352" height="352" role="img" aria-label="QR code for your wallet address" style="width:100%;height:100%;display:block"></canvas>
  </div>
 
  <div class="mt-4 w-full divide-y divide-[var(--hairline)]">
@@ -553,7 +578,9 @@
  </div>
 
  </div>
- `; } else if (type === 'send') {
+ `;
+ paintReceiveQr();
+ } else if (type === 'send') {
    if (extraData.token) walletState.lazySend.token = extraData.token;
    walletState.lazySend.pickerOpen = false;
    // A new sheet resolves from scratch: a lookup from the last open must never

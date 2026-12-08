@@ -37,6 +37,17 @@
  // The classic script paints before this module finishes, so a pot or gift
  // link opened on a cold load is only parsed once this fires.
  window.dispatchEvent(new Event('vanta-shares-ready'));
+ // The Receive sheet draws a real QR of the address. qrcode's browser build
+ // paints into a canvas, so the classic UI script gets one global instead of
+ // carrying its own encoder.
+ try {
+  const qr = await import('qrcode');
+  window.vantaQRCode = qr.default || qr;
+ } catch (err) {
+  window.vantaQRCodeError = err;
+  console.error('[vanta] the QR module did not load:', err);
+ }
+ window.dispatchEvent(new Event('vanta-qr-ready'));
  // Before the engine chunk: the deposit ledger reads through this store, and
  // loading it after several megabytes would leave an early read with nothing.
  try {
