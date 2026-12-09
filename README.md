@@ -4,7 +4,7 @@
 
 Vanta keeps two balances side by side: the public one every Solana wallet has,
 and a shielded one inside a privacy pool. You decide what moves between them.
-Money you spend from the private side does not leave a public receipt.
+Money you send inside the pool does not leave a public receipt.
 
 It is one hand-written web app, shipped as an Android app and as a PWA. Not a
 native shell wrapped around a different product.
@@ -33,23 +33,25 @@ database. A mixer promises more than cryptography can deliver. Vanta takes the
 narrower position: put the boundary where the cryptography holds, and say plainly
 where it does not.
 
-Deposits are public. Withdrawals are public. What happens inside the pool is not.
-
 ## What it does today
 
 ### The first minute
 
 A wallet is a seed and a name, generated on the phone. No account, no email, no
-server approval. One backup restores both the public wallet and the shielded key.
+server approval. One backup restores the public wallet and the shielded key.
+There is no second wallet to create, fund or remember.
 
 ### A private balance
 
-**Shield** moves SOL or dUSDC from the public balance into the pool. The deposit
-names your wallet, the amount and the pool: that part is public on purpose.
+The public balance is the one every Solana wallet has. The private balance
+lives in a privacy pool inside the same app, under the same seed. Money that
+arrives at your public address — SOL or dUSDC — shows up as an **Incoming**
+pill. Tap **Sweep** and it moves into the private balance. **Auto-sweep** in
+Settings does it on open, without the tap.
 
-Money that arrives at your public address shows up as an **Incoming** pill. Tap
-**Sweep** and it moves into the private balance. **Auto-sweep** in Settings does
-it on open, without the tap.
+The deposit is public — your wallet, the amount and the pool are visible —
+because the money has to cross the public chain to get in. After that, a
+transfer to another Vanta wallet hides the amount.
 
 ### Sending
 
@@ -112,7 +114,7 @@ ghost avatars that have no business being this charming.
 
 ## What this does not claim
 
-- **Not anonymous.** Shield and withdrawal are public. A private send hides the
+- **Not anonymous.** Sweep and withdrawal are public. A private send hides the
   amount; it does not make you invisible.
 - **Not audited.** [`audits/`](audits/) records the open dependency advisories.
   There is no report for this app.
@@ -173,7 +175,7 @@ The security model behind each endpoint is documented at the top of
 | `web/public/app/main.js` | the classic UI script whose globals the markup's inline handlers call |
 | `web/onboarding.html` | first-run onboarding, import and backup restore |
 | `web/core/` | framework-free modules: identity, wallet store, history, backup, names, sealed store, share keys |
-| `web/app/engine.js` | the privacy engine: Shield, send, sync, pots and gifts |
+| `web/app/engine.js` | the privacy engine: sweep, send, sync, pots and gifts |
 | `relayer/` | Express relayer: fees, names and history anchors |
 | `faucet/` | a separate devnet faucet with its own wallet |
 | `android/` | the Android web shell (WebView, intent handling, file saving) |
