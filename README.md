@@ -56,9 +56,8 @@ The deposit is public by default, your wallet, the amount and the pool are visib
 There are two routes, and the sheet says which one you are on:
 
 - **To a `.vanta` name:** a private transfer inside the pool. The name points
-  to a private address underneath by default, so you never copy a long one. The
-  amount is hidden. [`docs/ring-v2.md`](docs/ring-v2.md) documents what still
-  shows.
+  to a private address underneath by default, so you do not need to memorize a long address. The
+  amount is hidden. [`docs/ring-v2.md`](docs/ring-v2.md) documents features.
 - **To a raw Solana address:** the money leaves the pool, and the sheet says
   **Public withdrawal** before you slide.
 
