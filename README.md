@@ -3,7 +3,7 @@
 **A Solana wallet with a private balance.**
 
 Vanta keeps two balances side by side: the public one every Solana wallet has,
-and a shielded one inside a privacy pool. You decide what moves between them.
+and a private one inside a privacy pool. You decide what moves between them.
 Money you send inside the pool does not leave a public receipt.
 
 It is one hand-written web app, shipped as an Android app and as a PWA. Not a
@@ -55,9 +55,10 @@ The deposit is public by default, your wallet, the amount and the pool are visib
 
 There are two routes, and the sheet says which one you are on:
 
-- **To a `.vanta` name or a registered shielded address:** a private transfer
-  inside the pool. The amount is hidden. This is not anonymity, and
-  [`docs/ring-v2.md`](docs/ring-v2.md) is explicit about what still leaks.
+- **To a `.vanta` name:** a private transfer inside the pool. The name points
+  to a private address underneath by default, so you never copy a long one. The
+  amount is hidden. [`docs/ring-v2.md`](docs/ring-v2.md) documents what still
+  shows.
 - **To a raw Solana address:** the money leaves the pool, and the sheet says
   **Public withdrawal** before you slide.
 
