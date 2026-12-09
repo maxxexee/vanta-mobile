@@ -22,9 +22,11 @@ mainnet claim.
 ## The problem
 
 A public chain is a perfect receipt and a poor wallet. Pay rent, split a bill,
-send a birthday gift, and the amount, the sender, the recipient and the time are
-published, permanently, to anyone who knows where to look. Cheap blocks made
-everyday payments possible; they also made every one of them readable.
+send a birthday gift, pay staff, and the amount, the sender, the recipient and
+the time are published, permanently, to anyone who knows where to look. Cheap
+blocks made everyday payments possible; they also made every one of them
+readable. Swaps are exposed too: MEV bots see the trade before it lands and
+sandwich it.
 
 The usual answers are unsatisfying. A custodial app asks you to trust its
 database. A mixer promises more than cryptography can deliver. Vanta takes the
