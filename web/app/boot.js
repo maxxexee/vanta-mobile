@@ -144,7 +144,7 @@
  if (sealed) sealed.writeSealed(SHIELDED_DEPOSITS_KEY, legacy)
  return legacy
  }
- } catch (err) {
+ } catch {
  return []
  }
  return []
@@ -178,7 +178,7 @@
  const seenKey = `${DEPOSIT_BACKFILL_KEY}:${owner}`
  try {
  if (sessionStorage.getItem(seenKey)) return 0
- } catch (err) {}
+ } catch {}
  if (window.vantaEngine?.get?.().privateSynced) return 0
 
  let rows = []
@@ -212,11 +212,11 @@
  try {
  if (incomplete) localStorage.setItem(DEPOSIT_PARTIAL_KEY, '1')
  else localStorage.removeItem(DEPOSIT_PARTIAL_KEY)
- } catch (err) {}
+ } catch {}
  if (!incomplete) {
  try {
  sessionStorage.setItem(seenKey, '1')
- } catch (err) {}
+ } catch {}
  }
  if (rows.length) await window.vantaRefreshPortfolio()
  return rows.length
@@ -271,7 +271,7 @@
  let pendingPartial = false
  try {
  pendingPartial = pendingSync && localStorage.getItem(DEPOSIT_PARTIAL_KEY) === '1'
- } catch (err) {}
+ } catch {}
  // A live read that has nothing yet must not wipe the balance the last launch
  // painted. Until the engine answers, the saved read stays on screen and the
  // note says it is updating.

@@ -8,7 +8,7 @@
  *
  *   node scripts/test2-anonymity.mjs <receiver> [sends] [stageDepth]
  */
-import { Keypair, Connection, PublicKey } from '@solana/web3.js'
+import { Keypair } from '@solana/web3.js'
 import { readFileSync, writeFileSync, existsSync } from 'fs'
 
 const HELIUS_KEY = process.env.VITE_HELIUS_API_KEY ?? process.env.HELIUS_API_KEY ?? ''
@@ -16,7 +16,6 @@ const RPC_URL = HELIUS_KEY ? `https://devnet.helius-rpc.com/?api-key=${HELIUS_KE
 const RPC_WSS = HELIUS_KEY ? `wss://devnet.helius-rpc.com/?api-key=${HELIUS_KEY}` : 'wss://api.devnet.solana.com'
 const RELAYER = 'http://localhost:3001'
 const EXPLORER = 'https://explorer.solana.com/tx/'
-const PUBLIC_RPC = 'https://api.devnet.solana.com'
 const TEST_FILE = '.test2-state.json'
 const sleep = ms => new Promise(r => setTimeout(r, ms))
 
@@ -27,9 +26,7 @@ const DEPTH = Number(depthArg)
 const AMOUNT = 0.02
 
 const zk = await import('@heliuslabs/zolana')
-const kit = await import('@solana/kit')
 const { ed25519 } = await import('@noble/curves/ed25519.js')
-const plainConn = new Connection(PUBLIC_RPC, 'confirmed')
 const client = await zk.createZolanaClient({
   solanaRpcUrl: RPC_URL, solanaRpcSubscriptionsUrl: RPC_WSS,
   indexerUrl: 'https://d2xah7tnhdhcom.cloudfront.net',
@@ -109,7 +106,7 @@ async function register(id, payer) {
   return sig
 }
 
-async function newIdentity(stage) {
+async function newIdentity() {
   const id = derive(Array.from(Keypair.generate().secretKey))
   const payer = await relayerAddr()
   await fund(id.address, 0.01)          // fee float, relayer-funded
@@ -180,7 +177,6 @@ while (state.staged.length < DEPTH) {
 writeFileSync(TEST_FILE, JSON.stringify(state, null, 2))
 
 // 2. rotated sends
-const results = []
 for (let i = state.sends.length; i < SENDS; i++) {
   console.log(`\n── send ${i + 1}/${SENDS} — FRESH identity ──`)
   const id = await newIdentity()

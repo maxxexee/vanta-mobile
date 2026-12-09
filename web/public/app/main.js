@@ -19,7 +19,7 @@
  const rows = JSON.parse(localStorage.getItem(RECENT_CONTACTS_KEY) || '[]');
  if (!Array.isArray(rows)) return [];
  return rows.filter(c => c && typeof c.address === 'string' && c.address.trim()).slice(0, RECENT_CONTACTS_MAX);
- } catch (e) {
+ } catch {
  return [];
  }
  }
@@ -27,14 +27,14 @@
  function saveRecentContacts() {
  try {
  localStorage.setItem(RECENT_CONTACTS_KEY, JSON.stringify(walletState.recentContacts.slice(0, RECENT_CONTACTS_MAX)));
- } catch (e) {}
+ } catch {}
  }
 
  function loadPendingIncoming() {
  try {
  const inc = JSON.parse(localStorage.getItem(PENDING_INCOMING_KEY) || 'null');
  if (inc && inc.active && Number(inc.amount) > 0) return { ...inc, active: true };
- } catch (e) {}
+ } catch {}
  return { active: false };
  }
 
@@ -50,7 +50,7 @@
  } else {
  localStorage.removeItem(PENDING_INCOMING_KEY);
  }
- } catch (e) {}
+ } catch {}
  }
 
  const walletState = {
@@ -1255,7 +1255,7 @@ function openSheet(type, extraData = {}) {
  let pasted = '';
  try {
  pasted = (await navigator.clipboard.readText()).trim();
- } catch (e) {
+ } catch {
  // Reading the clipboard needs a permission or a user gesture the WebView may
  // withhold. Saying so beats pasting something that is not there.
  showToast('Clipboard is blocked here');
@@ -1617,7 +1617,6 @@ function openSheet(type, extraData = {}) {
  // TACTILE SHIELDED FLIGHT CONFIRMATION SEQUENCE (5 to 10s)
  // =========================================================================
  let sendSequenceComplete = false;
- let sendTimers = [];
 
  function setSendStepIndicator(step) {
    const d1 = document.getElementById('stepDot1');
@@ -1642,68 +1641,8 @@ function openSheet(type, extraData = {}) {
  'On its way, with no return address…'
  ];
 
- const SEND_IDLE_FACTS = [
- 'Did you know a public address records every payment it ever received?',
- 'Did you know the first Bitcoin trade bought two pizzas for 10,000 BTC?',
- 'Did you know Bitcoin stops at 21 million coins and no more?',
- 'Did you know a seed phrase is the wallet? Whoever reads it owns it.',
- 'Did you know Solana finalizes a block in about 400 milliseconds?',
- 'Did you know blockchains are copied to thousands of machines, so nothing is ever really deleted?',
- 'Did you know most people reuse one address for years, and that history is public?',
- 'Did you know crypto comes from kryptos, the Greek word for hidden?',
- 'Did you know millions of BTC are estimated lost forever to forgotten keys?',
- 'Did you know a wallet never holds coins? It holds the keys that prove you can move them.',
- 'Did you know a Bitcoin block is found roughly every ten minutes?',
- 'Did you know Satoshi Nakamoto has never been identified?',
- 'Did you know the smallest bitcoin is a satoshi, one hundred millionth of a coin?',
- 'Did you know Ethereum cut its energy use by about 99.9 percent when it moved to proof of stake?',
- 'Did you know the Bitcoin whitepaper is nine pages long?',
- 'Did you know a transaction cannot be undone once it is confirmed?',
- 'Did you know anyone with your address can read your entire balance?',
- 'Did you know a hash is a fingerprint? Change one character and the output changes completely.',
- 'Did you know no one has ever spent the same coin twice on the same chain?',
- 'Did you know Bitcoin pizza day is May 22?',
- 'Did you know the Bitcoin genesis block has a newspaper headline baked into it?',
- 'Did you know an address is not a name? It says nothing about who owns it.',
- 'Did you know change addresses exist so your change does not point straight back at you?',
- 'Did you know timing and amounts identify people far more often than addresses do?',
- 'Did you know a public RPC can link your wallet to your home IP address?',
- 'Did you know the same address used twice links both payments forever?',
- 'Did you know stablecoins are tokens built to hold a fixed value, usually one dollar?',
- 'Did you know gas fees pay for computation, not for the size of the transfer?',
- 'Did you know address poisoning works by sending dust from an address that looks like yours?',
- 'Did you know no real service will ever ask for your seed phrase?',
- 'Did you know the Bitcoin symbol joined Unicode in 2017?',
- 'Did you know SHA-256 has never had two inputs produce the same output?'
- ];
-
- let lastSendFact = '';
-
  function pickSendLine(pool) {
  return pool[Math.floor(Math.random() * pool.length)];
- }
-
- function buildSendFactPool() {
- const sends = walletState.history.filter(tx => tx.type === 'send').length;
- const contacts = walletState.recentContacts.length;
- const tokens = Object.keys(walletState.tokens).length;
- const pool = SEND_IDLE_FACTS.slice();
- if (sends > 0) {
- pool.push(`Did you know this wallet has sent ${sends} time${sends === 1 ? '' : 's'}?`);
- }
- if (contacts > 0) {
- pool.push(`Did you know you have ${contacts} contact${contacts === 1 ? '' : 's'} saved here?`);
- }
- pool.push(`Did you know you are holding ${tokens} tokens right now?`);
- return pool;
- }
-
- function pickSendFact() {
- const pool = buildSendFactPool();
- const candidates = pool.filter(line => line !== lastSendFact);
- const choices = candidates.length ? candidates : pool;
- lastSendFact = pickSendLine(choices);
- return lastSendFact;
  }
 
  // Handles stay as typed. Raw addresses are shortened so the ticket stays one line.
@@ -1711,15 +1650,6 @@ function openSheet(type, extraData = {}) {
  const clean = (recipient || '').trim();
  const isNamed = clean.includes('.') || clean.startsWith('@');
  return isNamed ? clean : shortAddrFor(clean);
- }
-
- // How long a send takes. This build simulates it, but it is the single source
- // the overlay is built from: the animation lasts exactly as long as the send,
- // and a send short enough to read no fact simply shows none. A real build
- // returns the measured time from signature to confirmation here and every
- // branch below keeps working.
- function getSendDurationMs() {
-   return 2200 + Math.floor(Math.random() * 7800);
  }
 
  // Send audio, synthesized so there is no asset to fetch and each cue can be
@@ -1745,7 +1675,7 @@ function openSheet(type, extraData = {}) {
      try {
        const ac = getContext();
        if (ac && ac.state === 'suspended') ac.resume().catch(() => {});
-     } catch (e) {}
+     } catch {}
    }
 
    function getNoiseBuffer(ac) {
@@ -1786,7 +1716,7 @@ function openSheet(type, extraData = {}) {
        gain.connect(ac.destination);
        noise.start(now);
        noise.stop(now + 0.42);
-     } catch (e) {}
+     } catch {}
    }
 
    // Phase 2: Fast Mechanical Cash-Register Counter Tally & Drawer Slide
@@ -1879,7 +1809,7 @@ function openSheet(type, extraData = {}) {
        latchGain.connect(ac.destination);
        latchOsc.start(slideStart);
        latchOsc.stop(slideStart + 0.18);
-     } catch (e) {}
+     } catch {}
    }
 
    // Phase 3: Upward Air Whoosh-Out + Double "Ding-Ding" Cash-Bell Chime
@@ -1957,7 +1887,7 @@ function openSheet(type, extraData = {}) {
          overtone2.stop(t0 + note.dur + 0.03);
          bellPartial.stop(t0 + note.dur + 0.03);
        });
-     } catch (e) {}
+     } catch {}
    }
 
    return { unlockAudio, playSwooshIn, playOrbitalSpin, playSwooshOutAndChime };
@@ -2237,7 +2167,7 @@ function rememberPortfolio(snapshot) {
  holdingsError: '',
  privateStale: false,
  }));
- } catch (err) {}
+ } catch {}
 }
 
 function lastPortfolioFor(owner) {
@@ -2245,7 +2175,7 @@ function lastPortfolioFor(owner) {
  try {
  const saved = JSON.parse(localStorage.getItem(LAST_PORTFOLIO_KEY) || 'null');
  if (saved?.owner === owner) return saved;
- } catch (err) {}
+ } catch {}
  return null;
 }
 window.vantaLastPortfolio = lastPortfolioFor;
@@ -2275,7 +2205,7 @@ function paintLastPortfolio() {
  let owner = null;
  try {
  owner = JSON.parse(localStorage.getItem('vanta-wallet') || 'null')?.publicKey || null;
- } catch (err) {
+ } catch {
  revealApp();
  return;
  }
@@ -2397,7 +2327,7 @@ function readStore(key) {
   try {
     const raw = localStorage.getItem(key);
     return raw ? JSON.parse(raw) : {};
-  } catch (err) {
+  } catch {
     return {};
   }
 }
@@ -2405,7 +2335,7 @@ function readStore(key) {
 function writeStore(key, value) {
   try {
     localStorage.setItem(key, JSON.stringify(value));
-  } catch (err) {
+  } catch {
     showToast('Could not save locally');
   }
 }
@@ -2433,7 +2363,7 @@ function registeredOnVanta() {
   if (window.vantaNoWallet) return false;
   try {
     return Boolean(localStorage.getItem('vanta-onboarded'));
-  } catch (err) {
+  } catch {
     return false;
   }
 }
@@ -2452,7 +2382,7 @@ function forgetSpentGift() {
     url.searchParams.delete('k');
     url.searchParams.delete('n');
     history.replaceState(null, '', url.pathname + url.search);
-  } catch (err) {
+  } catch {
     // An address bar that keeps the old link is cosmetic.
   }
 }
@@ -2484,7 +2414,7 @@ function potUsd(pot) {
 function hasSeenPotsIntro() {
   try {
     return localStorage.getItem(POTS_INTRO_KEY) === '1';
-  } catch (err) {
+  } catch {
     return false;
   }
 }
@@ -2535,7 +2465,7 @@ function renderPotsIntro(next) {
 function dismissPotsIntro(next) {
   try {
     localStorage.setItem(POTS_INTRO_KEY, '1');
-  } catch (err) {}
+  } catch {}
   if (next === 'create') openCreatePot(true);
   else openPotsList(true);
 }
@@ -2560,7 +2490,7 @@ async function refreshPotBalances() {
   await Promise.all(pots.map(async (pot) => {
     try {
       potBalances.set(pot.owner, await engine.shareBalances({ kind: 'pot', code: pot.code }));
-    } catch (err) {
+    } catch {
       // A pot that cannot be read right now is not a pot that lost money.
     }
   }));
@@ -2713,7 +2643,7 @@ async function openPotDetail(code) {
   if (!engine?.shareBalances) return;
   try {
     potBalances.set(pot.owner, await engine.shareBalances({ kind: 'pot', code: pot.code }));
-  } catch (err) {
+  } catch {
     showToast('Could not read the pot yet');
     return;
   }
@@ -3175,7 +3105,7 @@ async function claimGift(gift) {
 function soundEnabled() {
   try {
     return localStorage.getItem('vanta-sound') !== 'off';
-  } catch (err) {
+  } catch {
     return true;
   }
 }
@@ -3197,7 +3127,7 @@ function syncSoundSwitch() {
 function autoSweepEnabled() {
   try {
     return localStorage.getItem(AUTO_SWEEP_KEY) === 'on';
-  } catch (err) {
+  } catch {
     return false;
   }
 }
@@ -3220,7 +3150,7 @@ function toggleAutoSweep(btn) {
   paintAutoSweepSwitch(btn, on);
   try {
     localStorage.setItem(AUTO_SWEEP_KEY, on ? 'on' : 'off');
-  } catch (err) {
+  } catch {
     // Best effort: the switch still reflects this session.
   }
   showToast(on ? 'Incoming money sweeps itself' : 'Sweep stays manual');
@@ -3247,7 +3177,7 @@ function toggleSound(btn) {
   btn.setAttribute('aria-checked', String(on));
   try {
     localStorage.setItem('vanta-sound', on ? 'on' : 'off');
-  } catch (err) {
+  } catch {
     // Preference is best effort; the toggle still works for this session.
   }
   showToast(on ? 'Sound effects on' : 'Sound effects off');
@@ -3275,7 +3205,7 @@ function pushStandalone() {
 function pushEnabled() {
   try {
     return localStorage.getItem(PUSH_KEY) === 'on';
-  } catch (err) {
+  } catch {
     return false;
   }
 }
@@ -3396,7 +3326,7 @@ async function disablePush() {
   showToast('Alerts off');
 }
 
-async function togglePush(btn) {
+async function togglePush() {
   if (pushBusy) return;
   if (!pushSupported()) {
     showToast('This browser cannot show alerts');
@@ -3678,7 +3608,7 @@ function announceInboundNotes() {
 
  async function resyncWallet() {
  showToast('Checking the chain…');
- try { await window.vantaEngine?.sync?.(); } catch (err) {}
+ try { await window.vantaEngine?.sync?.(); } catch {}
  await window.vantaRefreshPortfolio?.();
  }
 
@@ -3696,7 +3626,7 @@ function announceInboundNotes() {
  function toggleDarkMode() {
  const next = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
  document.documentElement.dataset.theme = next;
- try { localStorage.setItem('vanta-theme', next); } catch (e) {}
+ try { localStorage.setItem('vanta-theme', next); } catch {}
  syncThemeSwitch();
  showToast(next === 'dark' ? 'Dark mode on' : 'Light mode on');
  }
@@ -3747,7 +3677,7 @@ function announceInboundNotes() {
  try {
  const parsed = JSON.parse(localStorage.getItem(VANTA_NAMES_KEY) || '{}');
  return parsed && typeof parsed === 'object' ? parsed : {};
- } catch (e) {
+ } catch {
  return {};
  }
  }
@@ -3773,7 +3703,7 @@ function announceInboundNotes() {
  function cacheClaimedHandle(owner, handle) {
  const store = loadVantaNames();
  store[owner] = handle;
- try { localStorage.setItem(VANTA_NAMES_KEY, JSON.stringify(store)); } catch (e) {}
+ try { localStorage.setItem(VANTA_NAMES_KEY, JSON.stringify(store)); } catch {}
  }
 
  function getClaimedHandle(addr = privateOwnerAddress()) {
@@ -4183,7 +4113,7 @@ function announceInboundNotes() {
  try {
  const parsed = JSON.parse(localStorage.getItem(AVATAR_KEY) || '{}');
  return parsed && typeof parsed === 'object' ? parsed : {};
- } catch (e) {
+ } catch {
  return {};
  }
  }
@@ -4385,7 +4315,7 @@ function announceInboundNotes() {
  if (!avatarDraft) return;
  const store = loadAvatars();
  store[walletState.fullAddress] = avatarDraft;
- try { localStorage.setItem(AVATAR_KEY, JSON.stringify(store)); } catch (e) {}
+ try { localStorage.setItem(AVATAR_KEY, JSON.stringify(store)); } catch {}
  renderAvatars();
  closeSheet();
  showToast('Profile picture updated');
@@ -4403,7 +4333,7 @@ function announceInboundNotes() {
  try {
  const names = await namesReady();
  owned = await names.ownedNames(owner);
- } catch (err) {
+ } catch {
  // A registry that cannot answer is not a wallet without a name.
  return;
  }
@@ -5071,14 +5001,14 @@ function announceInboundNotes() {
  try {
  const stored = JSON.parse(localStorage.getItem(PUBLIC_BASELINE_KEY) || 'null');
  if (stored && stored.address === address && Number.isFinite(stored.balance)) return stored.balance;
- } catch (e) {}
+ } catch {}
  return null;
  }
 
  function writeDepositBaseline(address, balance) {
  try {
  localStorage.setItem(PUBLIC_BASELINE_KEY, JSON.stringify({ address, balance }));
- } catch (e) {}
+ } catch {}
  }
 
  // The saved arrival is an estimate from the last read, so it drifts: another

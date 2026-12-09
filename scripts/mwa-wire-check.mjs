@@ -96,7 +96,6 @@ const deposit = await zk.buildDepositTransaction({
 
 const message = new Uint8Array(deposit.messageBytes)
 const order = Object.keys(deposit.signatures)
-const blob = new Uint8Array(message.length + order.length * SIG_LEN)
 
 console.log('messageBytes.length   :', message.length)
 console.log('messageBytes[0]       : 0x' + message[0].toString(16), message[0] === 0x81 ? '(V1 prefix 0x81)' : '(NOT v1)')

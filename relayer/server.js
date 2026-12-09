@@ -60,7 +60,7 @@
 import './env.js'
 import express from 'express'
 import cors from 'cors'
-import { Keypair, Connection, PublicKey, Transaction, SystemProgram, LAMPORTS_PER_SOL } from '@solana/web3.js'
+import { Keypair, Connection, PublicKey, LAMPORTS_PER_SOL } from '@solana/web3.js'
 import { getCompiledTransactionMessageDecoder } from '@solana/kit'
 import crypto from 'node:crypto'
 import { readFileSync, writeFileSync, existsSync } from 'fs'

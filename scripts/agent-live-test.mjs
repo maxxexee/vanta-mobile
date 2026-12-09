@@ -28,19 +28,13 @@ const EXPLORER = 'https://explorer.solana.com/tx/'
 const sleep = ms => new Promise(r => setTimeout(r, ms))
 
 const zk = await import('@heliuslabs/zolana')
-const kit = await import('@solana/kit')
 const { ed25519 } = await import('@noble/curves/ed25519.js')
-const { KeyPairSigner } = {} // placeholder, unused
 
 const plainConn = new Connection(PUBLIC_RPC, 'confirmed')
 const client = await zk.createZolanaClient({
   solanaRpcUrl: RPC_URL, solanaRpcSubscriptionsUrl: RPC_WSS,
   indexerUrl: INDEXER_URL, proverUrl: PROVER_URL,
 })
-const sendAndConfirm = kit.sendAndConfirmTransactionFactory({
-  rpc: client.solanaRpc, rpcSubscriptions: client.solanaRpcSubscriptions,
-})
-
 async function rpc(method, params) {
   const r = await fetch(RPC_URL, {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
@@ -74,10 +68,6 @@ function saveIdentity(id) {
   }, null, 2))
 }
 
-function showShielded(addr) {
-  try { return addr.toBase58?.() ?? JSON.stringify(addr, (k, v) => typeof v === 'bigint' ? v.toString() : v) } catch { return String(addr) }
-}
-
 async function relayerAddress() {
   return (await fetch(`${RELAYER}/address`).then(r => r.json())).address
 }
@@ -105,7 +95,7 @@ async function fundViaRelayer(address, amount) {
 }
 
 // ── submission: fill our slots, let the relayer fill its own ────────────
-async function submitCompiled(compiledTx, localSigners, { label = '' } = {}) {
+async function submitCompiled(compiledTx, localSigners) {
   const messageBytes = new Uint8Array(compiledTx.messageBytes)
   const seedByAddr = new Map(localSigners.map(s => [s.address, s.seed]))
   const slots = Object.entries(compiledTx.signatures).map(([addr, sig]) => ({ addr, sig: sig ?? null }))
@@ -162,7 +152,7 @@ async function registerSponsored(id) {
   return { sig }
 }
 
-async function makeWallet(id, keys) {
+async function makeWallet(id) {
   return new zk.Wallet({ identity: id.shielded.shieldedAddress() })
 }
 

@@ -75,7 +75,7 @@ android/build/
 android/app/build/
 android/local.properties
 # Staged web build bundled into the APK by `npm run bundle:android`.
-# Generated from dist/ — never edit by hand. Source of truth is src/.
+# Generated from dist/. Source of truth is web/.
 android/app/src/main/assets/www/
 android/.idea/
 

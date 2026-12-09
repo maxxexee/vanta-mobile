@@ -147,7 +147,7 @@ const readState = () =>
     }, null, 2)`,
   )
 
-const timer = setTimeout(async () => {
+setTimeout(async () => {
   console.log(`\n--- ${DURATION}ms elapsed, final state ---`)
   console.log(await readState())
   ws.close()

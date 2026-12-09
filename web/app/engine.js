@@ -63,7 +63,6 @@ const SHIELDED_STORE = 'vanta-ephemeral'
 
 /** Below this, X cannot pay for its own spends, so the relayer tops it up. */
 const FLOAT_FLOOR_LAMPORTS = 2_000_000
-const FLOAT_AMOUNT_SOL = 0.01
 /** Wall-clock ceiling for one private sync, retries included. */
 const SYNC_BUDGET_MS = 20000
 /** Consecutive hard failures that end a sync early. A dead indexer stays dead. */

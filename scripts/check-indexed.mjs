@@ -29,14 +29,6 @@ const client = await zk.createZolanaClient({
   proverUrl: PROVER_URL,
 })
 
-const replacer = (_k, v) => {
-  if (typeof v === 'bigint') return v.toString()
-  if (v instanceof Uint8Array) {
-    return `0x${Buffer.from(v).toString('hex').slice(0, 40)}${v.length > 20 ? '…' : ''}`
-  }
-  return v
-}
-
 try {
   const res = await client.getShieldedTransactionsBySignature(sig)
   const txs = res?.transactions ?? []

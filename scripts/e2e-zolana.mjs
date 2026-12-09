@@ -62,7 +62,6 @@ async function main() {
     solanaRpcUrl: RPC_URL, solanaRpcSubscriptionsUrl: RPC_WSS,
     indexerUrl: INDEXER_URL, proverUrl: PROVER_URL,
   })
-  const sendAndConfirm = kit.sendAndConfirmTransactionFactory({ rpc: client.solanaRpc, rpcSubscriptions: client.solanaRpcSubscriptions })
 
   // Identity factory: X-style (signer + shielded keypair from one seed)
   async function makeIdentity(label) {
@@ -110,22 +109,6 @@ async function main() {
       }
     }
     throw new Error('timeout waiting for ' + sig)
-  }
-
-  async function xSubmit(signer, tx) {
-    try {
-      const signed = await kit.signTransactionWithSigners([signer], tx)
-      await sendAndConfirm(signed, { commitment: 'confirmed' })
-      return kit.getSignatureFromTransaction(signed)
-    } catch (err) {
-      const logs = err?.cause?.logs || err?.logs || err?.context?.logs
-      if (logs?.length) console.log('  sim logs:\n    ' + logs.slice(-8).join('\n    '))
-      else {
-        console.log('  context:', JSON.stringify(err?.context ?? null).slice(0, 800))
-        console.log('  cause:', String(err?.cause ?? '(none)').slice(0, 300))
-      }
-      throw err
-    }
   }
 
   async function fundViaRelayer(address, amount) {
@@ -215,7 +198,7 @@ async function main() {
     // alice signs her depositor slot; relayer fills its own (mirror relayTx in App.jsx)
     const messageBytes = new Uint8Array(deposit.messageBytes)
     const { ed25519 } = await import('@noble/curves/ed25519.js')
-    const slots = Object.entries(deposit.signatures).map(([addr, sig]) => ({ addr, sig: null }))
+    const slots = Object.entries(deposit.signatures).map(([addr]) => ({ addr, sig: null }))
     for (const slot of slots) {
       if (slot.addr === depositorAddr) {
         slot.sig = Buffer.from(ed25519.sign(messageBytes, depositorSeed)).toString('base64')
