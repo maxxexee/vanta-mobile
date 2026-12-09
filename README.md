@@ -45,13 +45,11 @@ There is no second wallet to create, fund or remember.
 
 The public balance is the one every Solana wallet has. The private balance
 lives in a privacy pool inside the same app, under the same seed. Money that
-arrives at your public address — SOL or dUSDC — shows up as an **Incoming**
+arrives at your public address: SOL or dUSDC shows up as an **Incoming**
 pill. Tap **Sweep** and it moves into the private balance. **Auto-sweep** in
 Settings does it on open, without the tap.
 
-The deposit is public — your wallet, the amount and the pool are visible —
-because the money has to cross the public chain to get in. After that, a
-transfer to another Vanta wallet hides the amount.
+The deposit is public by default, your wallet, the amount and the pool are visible because the money has to cross the public chain to get in. After that, a transfer to another Vanta wallet hides the amount.
 
 ### Sending
 
