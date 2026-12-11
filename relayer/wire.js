@@ -1,94 +1,68 @@
-// V1 transaction message wire parsing.
+// V1 transaction message parsing.
+//
+// The v1 layout is not the legacy compact-u16 layout. It carries a config mask,
+// a lifetime token, a u8 instruction count, a u8 static-account count, the
+// accounts, the config values, then a fixed-size header and a payload per
+// instruction. The hand-written parser this replaced assumed the legacy layout
+// and threw on every real Ring v2 message, so the relay handler failed closed
+// and refused ring sends. The Kit decoder is the authoritative reader for both
+// the message and its instructions.
 //
 // Pure bytes in, indexes out. Kept out of server.js so the fee decision can be
 // tested without starting a server, and reviewed as logic rather than Express.
-//
-// Layout: [0x81][header:3][compact-u16 keyCount][keyCount x 32][blockhash:32]
-//         [compact-u16 ixCount]
-//         per ix: [programIndex:1][compact-u16 accountCount][accounts]
-//                 [compact-u16 dataLen][data]
-//         [compact-u16 lookupCount]
-//         per lookup: [table:32][compact-u16 writableCount][writable]
-//                     [compact-u16 readonlyCount][readonly]
 
-const V1_VERSION = 0x81
+import { getCompiledTransactionMessageDecoder } from '@solana/kit'
+
+const V1_VERSION = 1
 const MAX_KEYS = 64
-const PUBLIC_KEY_BYTES = 32
-const BLOCKHASH_BYTES = 32
-
-export function readCompactU16(buf, offset) {
-  let value = 0
-  let shift = 0
-  let i = offset
-  for (;;) {
-    const byte = buf[i++]
-    if (byte === undefined) throw new Error('truncated compact-u16')
-    value |= (byte & 0x7f) << shift
-    if ((byte & 0x80) === 0) return { value, offset: i }
-    shift += 7
-    if (shift > 21) throw new Error('compact-u16 too long')
-  }
-}
 
 /**
- * Program index and account indexes of every instruction, plus the
- * address-table lookups. Throws on anything short or unexpected.
+ * Program index and account indexes of every instruction in a v1 message.
+ * Throws on a version other than 1, a bad key count, or a malformed message.
+ *
+ * @param {Uint8Array} msg
+ * @returns {{
+ *   instructions: Array<{programIndex: number, accountIndexes: number[]}>,
+ *   programIndexes: number[],
+ *   staticAddresses: string[],
+ *   lookups: [],
+ * }}
  */
-export function scanV1Message(msg) {
-  if (msg?.[0] !== V1_VERSION) {
-    throw new Error(`not a v1 message (first byte 0x${msg?.[0]?.toString(16)})`)
-  }
-  let off = 1 + 3
-  const keys = readCompactU16(msg, off)
-  off = keys.offset
-  if (keys.value === 0 || keys.value > MAX_KEYS) throw new Error(`implausible key count ${keys.value}`)
-  off += keys.value * PUBLIC_KEY_BYTES
-  off += BLOCKHASH_BYTES
-  if (off > msg.length) throw new Error('message too short for keys and blockhash')
-
-  const ixs = readCompactU16(msg, off)
-  off = ixs.offset
-  const instructions = []
-  for (let i = 0; i < ixs.value; i++) {
-    const programIndex = msg[off]
-    off += 1
-    const accounts = readCompactU16(msg, off)
-    const accountIndexes = Array.from(msg.slice(accounts.offset, accounts.offset + accounts.value))
-    off = accounts.offset + accounts.value
-    const data = readCompactU16(msg, off)
-    off = data.offset + data.value
-    if (off > msg.length) throw new Error('message too short for its instructions')
-    instructions.push({ programIndex, accountIndexes })
+export function scanTransactionMessage(msg) {
+  const decoded = getCompiledTransactionMessageDecoder().decode(msg)
+  if (decoded.version !== V1_VERSION) {
+    throw new Error(`not a v1 message (version ${decoded.version})`)
   }
 
-  const count = readCompactU16(msg, off)
-  off = count.offset
-  const lookups = []
-  for (let i = 0; i < count.value; i++) {
-    if (off + PUBLIC_KEY_BYTES > msg.length) throw new Error('message too short for a lookup table')
-    const table = msg.slice(off, off + PUBLIC_KEY_BYTES)
-    off += PUBLIC_KEY_BYTES
-    const writable = readCompactU16(msg, off)
-    off = writable.offset
-    const writableIndexes = Array.from(msg.slice(off, off + writable.value))
-    off += writable.value
-    const readonly = readCompactU16(msg, off)
-    off = readonly.offset
-    const readonlyIndexes = Array.from(msg.slice(off, off + readonly.value))
-    off += readonly.value
-    if (off > msg.length) throw new Error('message too short for lookup indexes')
-    lookups.push({ table, indexes: [...writableIndexes, ...readonlyIndexes] })
+  const staticAddresses = decoded.staticAccounts.map((key) => String(key))
+  if (staticAddresses.length === 0 || staticAddresses.length > MAX_KEYS) {
+    throw new Error(`implausible key count ${staticAddresses.length}`)
   }
-  return { instructions, programIndexes: instructions.map((ix) => ix.programIndex), lookups }
+  if (decoded.instructionHeaders.length !== decoded.instructionPayloads.length) {
+    throw new Error('instruction headers and payloads do not match')
+  }
+
+  const instructions = decoded.instructionHeaders.map((header, index) => ({
+    programIndex: header.programAccountIndex,
+    accountIndexes: Array.from(decoded.instructionPayloads[index].instructionAccountIndices),
+  }))
+
+  return {
+    instructions,
+    programIndexes: instructions.map((instruction) => instruction.programIndex),
+    staticAddresses,
+    // A v1 message keeps every account in the static list. Address table
+    // lookups belong to the legacy layout this endpoint no longer accepts.
+    lookups: [],
+  }
 }
 
 /**
  * Map instruction program indexes to addresses.
  *
- * Account keys are the static keys first, then the addresses each lookup table
- * loads, writable before readonly, tables in message order. This is the
- * difference between "the pool address is somewhere in the transaction" and
- * "the pool program is actually invoked".
+ * Static keys come first, then the addresses loaded by lookup tables. The
+ * relayer only sponsors v1 messages, which have no lookups, so the second list
+ * is empty in practice and kept for the policy tests.
  */
 export function invokedPrograms(scan, staticAddresses, loadedAddresses) {
   const addresses = [...staticAddresses, ...loadedAddresses]
@@ -105,13 +79,14 @@ export function invokedPrograms(scan, staticAddresses, loadedAddresses) {
  *
  * The relayer pays the fee, so its signature authorises every instruction in
  * the message. It may appear as an instruction account only in the programs
- * that name it as a rent payer (the registry, for a new record). Anywhere
- * else, a System transfer that names the relayer as its source would move the
- * relayer's own balance, and the program allowlist alone does not catch that
- * because the System program is on it.
+ * that use it as a payer: the registry as rent payer, and the ring program,
+ * whose transfer and withdrawal instructions name the fee payer as a writable
+ * signer. Anywhere else, a System transfer that names the relayer as its source
+ * would move the relayer's own balance, and the program allowlist alone does
+ * not catch that because the System program is on it.
  *
  * @param {object} input
- * @param {{instructions: Array<{programIndex: number, accountIndexes: number[]}>}} input.scan
+ * @param {{instructions: Array<{programIndex: number, accountIndexes: number[]}>, programIndexes: number[]}} input.scan
  * @param {string[]} input.staticAddresses base58 keys, fee payer first
  * @param {string[]} input.loadedAddresses keys resolved from address tables
  * @param {string} input.relayerAddress
@@ -155,7 +130,7 @@ export function checkRelayMessage({
         return { ok: false, error: `account index ${index} is outside ${addresses.length} keys` }
       }
       if (addresses[index] === relayerAddress && !payerPrograms.has(program)) {
-        return { ok: false, error: 'Relayer may only pay fees and registry rent' }
+        return { ok: false, error: 'The relayer may only appear as a payer in a sponsored program' }
       }
     }
   }
