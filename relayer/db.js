@@ -342,3 +342,44 @@ export async function releaseName(name, ownerAddress) {
   )
   return rowCount > 0 ? { ok: true } : { ok: false, error: 'Not your name' }
 }
+
+// ── Relay spend budget ───────────────────────────────────────────────
+/**
+ * Reserve `lamports` against today's relay budget.
+ *
+ * One statement, so two instances cannot both read under the cap and then both
+ * spend. A blocked insert or a blocked conflict update returns no row, which
+ * means over budget. When DATABASE_URL is unset this returns
+ * `{ configured: false }`; the caller keeps going because the on-chain balance
+ * floor still caps the wallet. A database error throws, and the caller applies
+ * the same fail-open rule.
+ */
+export async function reserveRelaySpend(lamports, cap) {
+  const pool = getPool()
+  if (!pool) return { configured: false }
+  const { rows } = await pool.query(
+    `insert into relayer_spend (day, lamports)
+     select (now() at time zone 'utc')::date, $1::bigint
+     where $1::bigint <= $2::bigint
+     on conflict (day) do update
+       set lamports = relayer_spend.lamports + excluded.lamports
+       where relayer_spend.lamports + excluded.lamports <= $2::bigint
+     returning lamports`,
+    [lamports, cap],
+  )
+  return {
+    configured: true,
+    ok: rows.length > 0,
+    spent: rows[0] ? Number(rows[0].lamports) : null,
+  }
+}
+
+/** Today's reserved relay spend, or null when no database is configured. */
+export async function relaySpendToday() {
+  const pool = getPool()
+  if (!pool) return null
+  const { rows } = await pool.query(
+    "select lamports from relayer_spend where day = (now() at time zone 'utc')::date",
+  )
+  return rows[0] ? Number(rows[0].lamports) : 0
+}

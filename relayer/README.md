@@ -12,7 +12,7 @@ Fee/rent sponsor for Zolana transactions.
 | Method | Path | Auth | Purpose |
 |---|---|---|---|
 | GET | `/healthz` | public | Liveness. Does **not** call the RPC. |
-| GET | `/status` | public | Address, balance, database health. |
+| GET | `/status` | public | Address, balance, database health, relay limits. |
 | GET | `/address` | public | Relayer pubkey. |
 | POST | `/relay` | fee payer + allowlist | Fill the relayer's signer slot and submit a v1 tx. |
 | GET | `/tx/:address` | identity proof | Transaction history for one address. |
@@ -75,27 +75,41 @@ SQL to clean up after itself.
 
 ## Security posture
 
-`/relay` has no auth. It is a capped fee sponsor: a per-IP window, a per-wallet
-window, and a balance floor it will not spend past. The floor is on chain, so it
-survives restarts.
+`/relay` has no auth. It is a capped fee sponsor: a per-message fee cap, a
+per-day spend budget in Postgres, a balance floor it will not spend past, a
+pause switch, and per-IP/per-wallet windows. The floor is on chain and the
+budget is in Postgres, so both survive restarts and coordinate across instances.
 
 Layered on top:
 
+- **Fee cap** (`/relay`) — the RPC's `getFeeForMessage` price must be at or
+  below `RELAYER_MAX_FEE_LAMPORTS` (default 0.001 SOL). A fee the RPC cannot
+  price is refused.
+- **Daily budget** — each sponsored fee is reserved against
+  `RELAYER_DAY_BUDGET_LAMPORTS` (default 0.05 SOL) in one atomic row per UTC
+  day. When `DATABASE_URL` is unset or the database is down, the reservation is
+  skipped and the balance floor remains.
+- **Pause** — `RELAYER_PAUSED=1` or a file at `RELAYER_PAUSE_FILE` refuses
+  `/relay` with 503. `touch` the file to pause and remove it to resume, without
+  a redeploy.
 - **Program allowlist** (`/relay`) — the program id of every instruction is
-  decoded and the tx is refused unless a Vanta program is actually invoked.
-  Address-table lookups are resolved when the message has them. An unreadable
-  message is refused.
+  decoded and the tx is refused unless a Vanta program is actually invoked. V1
+  messages have no address-table lookups. An unreadable message is refused.
 - **Fee-payer check** — the relayer must be slot 0; it will not co-sign a tx it
   isn't paying for.
-- **Body cap** — 256 kB JSON, and a 1400-byte message ceiling.
+- **Body cap** — 256 kB JSON, and a 1400-byte message ceiling (4096 bytes when
+  `RELAYER_RING_PROGRAM` is set).
 
 **Stated limitations**:
 
 1. The in-memory windows reset on restart, and a fresh IP or wallet starts a
-   fresh one. They slow an actor; they do not bound total spend.
+   fresh one. They slow an actor; the daily budget and balance floor are what
+   bound total spend.
 2. The balance floor bounds total spend at whatever the wallet holds above the
    floor. Keep only the float it needs.
-3. Set `RELAYER_ENFORCE_PROGRAMS=0` to disable the allowlist if it misbehaves.
+3. The daily budget is best-effort while the database is unavailable; the
+   balance floor still holds.
+4. Set `RELAYER_ENFORCE_PROGRAMS=0` to disable the allowlist if it misbehaves.
 
 ## Local run
 
