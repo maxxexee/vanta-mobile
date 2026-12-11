@@ -38,21 +38,24 @@
  *
  * Deliberate limitations, stated so nobody mistakes this for hardened infra:
  *  - Nothing secret ships in the bundle: no token gates a money path, and the
- *    data endpoints are identity-signed. What remains is a fee cap, which holds
- *    whether or not someone reads the JS.
- *  - Rate limits are per-process and in-memory: they reset on redeploy and do
- *    not coordinate across machines. Run one machine.
+ *    data endpoints are identity-signed. The relay controls hold whether or not
+ *    someone reads the JS: a per-message fee cap, a per-day spend budget, a
+ *    balance floor, and a pause switch.
+ *  - The per-IP and per-wallet windows are per-process and in-memory: they
+ *    reset on redeploy and do not coordinate across machines. The per-day
+ *    budget lives in Postgres and the balance floor is on chain, so those two
+ *    survive a restart and coordinate across instances.
  *  - Program-ID validation reads the program id of every instruction, not the
  *    account-key list: carrying the pool address as an unused account used to
- *    be enough to have a fee paid. Address-table lookups are resolved when the
- *    message has them, because a ring transfer loads its program ids from
- *    tables. Every invoked program must be allowlisted, the fee payer must be
- *    this relayer in the message itself, and the relayer address may appear in
- *    an instruction only where it is the rent payer (a registry record), never
- *    as a fund source. The check fails closed. Disable it entirely with
- *    RELAYER_ENFORCE_PROGRAMS=0.
- *  - /relay is rate limited per IP. That cap is the only abuse control, since
- *    there is no token to leak.
+ *    be enough to have a fee paid. V1 messages have no address-table lookups,
+ *    and every invoked program must be allowlisted. The fee payer must be this
+ *    relayer in the message itself. The relayer address may appear in an
+ *    instruction only where it is a payer: the registry (rent) and the ring
+ *    program (fee payer). Anywhere else, including System, it is refused. The
+ *    check fails closed. Disable it entirely with RELAYER_ENFORCE_PROGRAMS=0.
+ *  - /relay has no token. Its abuse controls are the per-message fee cap, the
+ *    daily budget, the balance floor, the pause switch, and the per-IP and
+ *    per-wallet windows.
  */
 
 // NOTE: must come first. ESM evaluates imports in source order, and db.js reads
@@ -68,7 +71,7 @@ import { dirname, join } from 'path'
 import * as db from './db.js'
 import { checkRelayMessage, scanTransactionMessage } from './wire.js'
 import { reportAllowed } from './reportPolicy.js'
-import { createWindow } from './relayPolicy.js'
+import { createWindow, feeWithinCap } from './relayPolicy.js'
 import { settleSignature } from './settle.js'
 import { assertRelayerKeyUsable } from './keyPolicy.js'
 
@@ -239,8 +242,25 @@ const takeActorSlot = createWindow({
 })
 
 // The chain is the ledger: the relayer cannot spend past this balance, and the
-// floor survives restarts without touching Postgres.
+// floor survives restarts without touching Postgres. The daily budget below is
+// the softer cap above it.
 const MIN_RELAY_BALANCE_LAMPORTS = Number(process.env.RELAYER_MIN_BALANCE_LAMPORTS ?? 20_000_000)
+const MAX_RELAY_FEE_LAMPORTS = Number(process.env.RELAYER_MAX_FEE_LAMPORTS ?? 1_000_000)
+const DAY_BUDGET_LAMPORTS = Number(process.env.RELAYER_DAY_BUDGET_LAMPORTS ?? 50_000_000)
+const RELAY_PAUSED = process.env.RELAYER_PAUSED === '1' || process.env.RELAYER_PAUSED === 'true'
+const RELAY_PAUSE_FILE = (process.env.RELAYER_PAUSE_FILE || '').trim()
+
+if (!Number.isSafeInteger(MAX_RELAY_FEE_LAMPORTS) || MAX_RELAY_FEE_LAMPORTS <= 0) {
+  throw new Error('RELAYER_MAX_FEE_LAMPORTS must be a positive integer')
+}
+if (!Number.isSafeInteger(DAY_BUDGET_LAMPORTS) || DAY_BUDGET_LAMPORTS <= 0) {
+  throw new Error('RELAYER_DAY_BUDGET_LAMPORTS must be a positive integer')
+}
+
+function relayPaused() {
+  return RELAY_PAUSED || (RELAY_PAUSE_FILE !== '' && existsSync(RELAY_PAUSE_FILE))
+}
+
 const BALANCE_CACHE_MS = 15 * 1000
 let balanceCache = { at: 0, lamports: null }
 
@@ -252,6 +272,32 @@ async function relayerBalanceLamports() {
   const lamports = await connection.getBalance(relayerKeypair.publicKey)
   balanceCache = { at: now, lamports }
   return lamports
+}
+
+/**
+ * The fee the cluster will charge for this message, in lamports.
+ *
+ * The RPC is authoritative: a v1 message can carry a priority fee in its
+ * config, and a ComputeBudget instruction can carry one the config does not,
+ * so pricing the message locally would miss either. A null value means the RPC
+ * could not price it; the caller refuses rather than treating that as free.
+ */
+async function relayFeeLamports(msgBytes) {
+  const response = await fetch(RPC_URL, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      jsonrpc: '2.0',
+      id: 'relay-fee',
+      method: 'getFeeForMessage',
+      params: [Buffer.from(msgBytes).toString('base64'), { commitment: 'confirmed' }],
+    }),
+    signal: AbortSignal.timeout(10_000),
+  })
+  if (!response.ok) throw new Error(`fee RPC HTTP ${response.status}`)
+  const json = await response.json()
+  if (json.error) throw new Error(json.error.message)
+  return json.result?.value ?? null
 }
 
 // ── In-memory per-IP and per-actor window for /tx/report ─────────────
@@ -340,12 +386,25 @@ app.get('/status', async (req, res) => {
       console.error('status database error:', err.message)
       database = { configured: true, ok: false }
     }
+    let spendTodayLamports = null
+    try {
+      spendTodayLamports = await db.relaySpendToday()
+    } catch (err) {
+      console.error('status spend error:', err.message)
+    }
     res.json({
       ok: true,
       address: RELAYER_ADDR,
       balance: balance / LAMPORTS_PER_SOL,
       network: 'devnet',
       database,
+      paused: relayPaused(),
+      relay: {
+        maxFeeLamports: MAX_RELAY_FEE_LAMPORTS,
+        minBalanceLamports: MIN_RELAY_BALANCE_LAMPORTS,
+        dayBudgetLamports: DAY_BUDGET_LAMPORTS,
+        spendTodayLamports,
+      },
     })
   } catch (err) {
     return serverError(res, 'status', err)
@@ -362,6 +421,9 @@ app.get('/address', (req, res) => {
 // sig=null → this relayer signs it IF addr matches; otherwise the tx is refused.
 // v1 wire layout (kit v8): [messageBytes][sig slot0][sig slot1]...
 app.post('/relay', async (req, res) => {
+  if (relayPaused()) {
+    return res.status(503).json({ ok: false, error: 'Relay is paused' })
+  }
   const ip = req.ip || req.socket?.remoteAddress || 'unknown'
   if (!takeRelaySlot(ip)) {
     return res.status(429).json({ ok: false, error: 'Too many relay requests from here. Try again shortly.' })
@@ -431,6 +493,21 @@ app.post('/relay', async (req, res) => {
       }
     }
 
+    let feeLamports
+    try {
+      feeLamports = await relayFeeLamports(msgBytes)
+    } catch (err) {
+      console.error(`  ✗ fee read failed: ${err.message}`)
+      return res.status(503).json({ ok: false, error: 'Relayer cannot check its fee limit right now' })
+    }
+    if (feeLamports === null) {
+      return res.status(400).json({ ok: false, error: 'Could not read the transaction fee' })
+    }
+    if (!feeWithinCap(feeLamports, MAX_RELAY_FEE_LAMPORTS)) {
+      console.warn(`  ✗ refused: fee ${feeLamports} above cap ${MAX_RELAY_FEE_LAMPORTS}`)
+      return res.status(400).json({ ok: false, error: 'Transaction fee is above the relay limit' })
+    }
+
     let balance
     try {
       balance = await relayerBalanceLamports()
@@ -460,6 +537,18 @@ app.post('/relay', async (req, res) => {
     })
     if (!slots.some(({ addr, sig }) => addr === RELAYER_ADDR && !sig)) {
       return res.status(400).json({ ok: false, error: `Relayer ${RELAYER_ADDR} has no empty slot in this tx` })
+    }
+
+    let reservation
+    try {
+      reservation = await db.reserveRelaySpend(feeLamports, DAY_BUDGET_LAMPORTS)
+    } catch (err) {
+      console.error(`  ! daily budget check skipped: ${err.message}`)
+      reservation = null
+    }
+    if (reservation?.configured && !reservation.ok) {
+      console.warn(`  ✗ refused: daily budget ${DAY_BUDGET_LAMPORTS} lamports exhausted`)
+      return res.status(503).json({ ok: false, error: 'Relayer daily budget is exhausted' })
     }
 
     // Assemble trailing-sig wire

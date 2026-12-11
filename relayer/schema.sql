@@ -131,6 +131,16 @@ CREATE TABLE IF NOT EXISTS reserved_names (
   reason text
 );
 
+-- ── Relay spend budget ───────────────────────────────────────────────
+-- One row per UTC day. /relay reserves the RPC-reported fee before it submits,
+-- so a restart or a second instance shares the same cap. A relay that fails
+-- after the reservation still counts: the point is to bound what the relayer
+-- can be made to spend, not to refund failures.
+CREATE TABLE IF NOT EXISTS relayer_spend (
+  day      date   PRIMARY KEY,
+  lamports bigint NOT NULL DEFAULT 0
+);
+
 INSERT INTO reserved_names (name, reason) VALUES
   ('vanta',   'project'),
   ('admin',   'impersonation'),
