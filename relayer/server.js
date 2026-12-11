@@ -71,6 +71,7 @@ import { checkRelayMessage, scanV1Message } from './wire.js'
 import { reportAllowed } from './reportPolicy.js'
 import { createWindow } from './relayPolicy.js'
 import { settleSignature } from './settle.js'
+import { assertRelayerKeyUsable } from './keyPolicy.js'
 
 const __dirname = dirname(fileURLToPath(import.meta.url))
 const KEYPAIR_PATH = join(__dirname, 'relayer-keypair.json')
@@ -171,6 +172,7 @@ function loadKeypair() {
 }
 
 const relayerKeypair = loadKeypair()
+assertRelayerKeyUsable(relayerKeypair.publicKey.toBase58())
 const connection = new Connection(RPC_URL, 'confirmed')
 const RELAYER_ADDR = relayerKeypair.publicKey.toBase58()
 const relayerKeyObj = ed25519KeyObject(relayerKeypair.secretKey.slice(0, 32))

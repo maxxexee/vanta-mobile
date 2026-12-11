@@ -137,8 +137,12 @@ The script also writes `VITE_RELAYER_URL` and `VITE_FAUCET_URL` into
 npm run build:android && cd android && ./gradlew :app:assembleRelease
 ```
 
-**Rotate the committed keypair before deploying.** `relayer/relayer-keypair.json`
-has been in git history; generate a fresh one, fund it, and set it as a secret:
+**The old keypair is retired.** `relayer/relayer-keypair.json` was tracked before
+the history cleanup and must be treated as public. Copies from before the scrub
+still hold the secret. The server refuses to start on it
+(`FhV7cyfVAC8gyQqSRYiw5oKdC95GVw83ukvxhhu7uRk7`), so the live service has to be
+rotated before its next deploy. Generate a fresh keypair, fund it, set it as a
+secret, redeploy, then sweep the old balance:
 
 ```bash
 node -e "const{Keypair}=require('@solana/web3.js');const k=Keypair.generate();console.log(JSON.stringify(Array.from(k.secretKey)))"
