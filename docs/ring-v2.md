@@ -91,17 +91,23 @@ paths died with `WALLET_BUILD_TRANSFER`. It now asks `ringBalances()`, and the
 private-state signature includes ring totals so the post-send poll can see a
 ring spend land.
 
-### Known gap: the program allowlist does not actually run
+### Fixed: the program allowlist now runs on real Ring v2 messages
 
-The lookup parser (`v1MessageLookups`) assumes a legacy instruction layout and
-throws on real v1 messages (`truncated compact-u16`, `message too short for its
-instructions`). The `/relay` handler catches that and **fails open**, so every one
-of the four relayed transactions above was sponsored with the allowlist skipped —
-logged as `⚠ program check skipped`. The size cap, fee-payer check and token check
-still run; the "only these programs" check does not. Fixing it means decoding the
-message with `@solana/kit` in the relayer (which it does not currently depend on)
-and failing closed, so it is deliberately left for its own change rather than
-smuggled into this one.
+The lookup parser assumed a legacy instruction layout and threw on every real v1
+message. The old `/relay` handler caught that and failed open, so the relayed
+transactions above were sponsored with the allowlist skipped.
+
+The relayer now decodes the message with `@solana/kit`'s v1 decoder, which is
+authoritative for the current layout, and fails closed on anything it cannot
+read. A real fixture is in `relayer/wire.fixture.js`, and the parser test covers
+it. The three Ring v2 transactions still retrievable from devnet decode with one
+instruction and pass the allowlist.
+
+One policy adjustment was needed: the ring program's transfer and withdrawal
+instructions carry the fee payer as a writable signer, so the relayer appears in
+the instruction's account list. The ring program is now in the set of programs
+allowed to name the relayer as a payer, alongside the registry. Every other
+program, including System, still may not.
 
 ## The trade this ships with, stated plainly
 

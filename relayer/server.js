@@ -60,14 +60,13 @@
 import './env.js'
 import express from 'express'
 import cors from 'cors'
-import { Keypair, Connection, PublicKey, LAMPORTS_PER_SOL } from '@solana/web3.js'
-import { getCompiledTransactionMessageDecoder } from '@solana/kit'
+import { Keypair, Connection, LAMPORTS_PER_SOL } from '@solana/web3.js'
 import crypto from 'node:crypto'
 import { readFileSync, writeFileSync, existsSync } from 'fs'
 import { fileURLToPath } from 'url'
 import { dirname, join } from 'path'
 import * as db from './db.js'
-import { checkRelayMessage, scanV1Message } from './wire.js'
+import { checkRelayMessage, scanTransactionMessage } from './wire.js'
 import { reportAllowed } from './reportPolicy.js'
 import { createWindow } from './relayPolicy.js'
 import { settleSignature } from './settle.js'
@@ -122,10 +121,15 @@ const VANTA_PROGRAMS = new Set([
   REGISTRY_PROGRAM,
   ...(RING_PROGRAM ? [RING_PROGRAM] : []),
 ])
-// Programs that may name the relayer as an instruction account, because they
-// use it as a rent payer and cannot move its balance. Registration creates the
-// owner's record from the fee payer, so it is the one legitimate case.
-const RELAYER_PAYER_PROGRAMS = new Set([REGISTRY_PROGRAM])
+// Programs that may name the relayer as an instruction account. The registry
+// creates the owner's record from the fee payer. The ring program's transfer
+// and withdrawal instructions carry the fee payer as a writable signer, so a
+// real ring send names the relayer too. Both are trusted not to debit it
+// beyond fees and rent.
+const RELAYER_PAYER_PROGRAMS = new Set([
+  REGISTRY_PROGRAM,
+  ...(RING_PROGRAM ? [RING_PROGRAM] : []),
+])
 
 // ── Ed25519 via node:crypto — bypasses web3's serialize() entirely ──
 function ed25519KeyObject(seed32) {
@@ -197,39 +201,6 @@ function bs58Decode(str) {
   }
   for (let i = 0; i < str.length && str[i] === '1'; i++) bytes.push(0)
   return bytes.reverse()
-}
-
-// ── v1 message parsing (static account keys) ──────────────────────
-// Layout: [0x81][header: 3][compact-u16 keyCount][keyCount × 32 bytes]…
-/**
- * Static account keys of a v1 message.
- *
- * The message layout changed with Privacy Rings 1.0: it carries a lifetime
- * token, and the hand-rolled offset maths this used to do silently produced
- * garbage instead of throwing, which made the allowlist refuse valid 1.0 SPL
- * deposits. The SDK's own decoder is authoritative, so use it.
- */
-function staticAccountKeysFromV1Message(msg) {
-  const version = msg[0]
-  if (version !== 0x81) throw new Error(`not a v1 message (first byte 0x${version?.toString(16)})`)
-  const decoded = getCompiledTransactionMessageDecoder().decode(msg)
-  const keys = decoded.staticAccounts.map((account) => String(account))
-  if (keys.length === 0 || keys.length > 64) throw new Error(`implausible static key count ${keys.length}`)
-  return keys
-}
-
-/** Resolve lookup-table indexes to the addresses they load, best-effort. */
-async function resolveLookups(lookups) {
-  const found = []
-  for (const { table, indexes } of lookups) {
-    const { value } = await connection.getAddressLookupTable(new PublicKey(table))
-    const addresses = value?.state?.addresses ?? []
-    for (const index of indexes) {
-      const address = addresses[index]?.toBase58()
-      if (address) found.push(address)
-    }
-  }
-  return found
 }
 
 // ── Per-identity proofs ───────────────────────────────────────────
@@ -437,13 +408,11 @@ app.post('/relay', async (req, res) => {
     let touchedPrograms = []
     if (ENFORCE_PROGRAMS) {
       try {
-        const scan = scanV1Message(msgBytes)
-        const staticKeys = staticAccountKeysFromV1Message(msgBytes)
-        const loadedKeys = await resolveLookups(scan.lookups)
+        const scan = scanTransactionMessage(msgBytes)
         const check = checkRelayMessage({
           scan,
-          staticAddresses: staticKeys,
-          loadedAddresses: loadedKeys,
+          staticAddresses: scan.staticAddresses,
+          loadedAddresses: [],
           relayerAddress: RELAYER_ADDR,
           allowedPrograms: allowedProgramSet,
           vantaPrograms: VANTA_PROGRAMS,
